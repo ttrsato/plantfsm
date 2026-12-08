@@ -1,0 +1,64 @@
+{
+  "name": "state-diagram-editor",
+  "displayName": "PlantFSM",
+  "description": "PlantUML state diagram viewer/editor for VS Code: text-first FSM review with click-to-source navigation, hover flags and light editing.",
+  "version": "0.19.2",
+  "icon": "icon.png",
+  "publisher": "ttrsato-prototype",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ttrsato/plantfsm"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Visualization"
+  ],
+  "activationEvents": [
+    "onCommand:stateDiagram.openPreview",
+    "onLanguage:plantuml",
+    "workspaceContains:**/*.puml"
+  ],
+  "main": "./out/extension.js",
+  "l10n": "./l10n",
+  "contributes": {
+    "commands": [
+      {
+        "command": "stateDiagram.openPreview",
+        "icon": "$(open-preview)",
+        "title": "%stateDiagram.openPreview.title%"
+      },
+      {
+        "command": "stateDiagram.clearFocus",
+        "title": "%stateDiagram.clearFocus.title%"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "stateDiagram.clearFocus",
+        "key": "escape",
+        "when": "plantfsm.focusActive"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "stateDiagram.openPreview",
+          "group": "navigation",
+          "when": "resourceExtname == .puml || resourceExtname == .plantuml || resourceLangId == plantuml"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.3.0"
+  }
+}

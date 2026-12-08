@@ -1,0 +1,6 @@
+.vscode/**
+src/**
+**/*.ts
+**/*.map
+package-lock.json
+examples/**

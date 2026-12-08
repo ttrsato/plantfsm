@@ -1,0 +1,2444 @@
+// Webview side: render PlantUML source with @plantuml/core and wire
+// click / right-click on SVG states and links back to source lines.
+// Transition labels can be hidden for an uncluttered overview; while hidden,
+// hovering an arc shows its label (event [condition] / action) in a tooltip.
+const vscode = acquireVsCodeApi();
+
+// Localized UI strings, sent by the extension (vscode.l10n). Keys are the
+// English source strings; a missing key falls back to the key itself.
+// The strings added most recently also carry an embedded Japanese
+// fallback: if the extension host is older than this script, its
+// string table predates those keys and the UI would fall back to
+// English even in a Japanese VSCode.
+const JA_FALLBACK = {
+  'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click two states to trace the path between them. Alt+click a composite state to collapse or expand its sub-states.':
+    '状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示、2つの状態を Shift+クリックで経路を追跡、Alt+クリックで複合状態を折り畳み／展開',
+  'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.':
+    'ラベル非表示（全体表示）。アークにマウスを乗せると条件が出ます。左クリックでジャンプ、右クリックで属性編集',
+  Path: '経路',
+  'No path': '経路がありません',
+  'Click the end state': '終点の状態を Shift+クリック',
+  'Outgoing transitions': '出ていく遷移',
+  Condition: '条件',
+  'No outgoing transitions': '出ていく遷移はありません',
+  'Show usage': '使い方を表示',
+  'Click to expand': 'クリックで展開',
+};
+const IS_JA =
+  typeof navigator !== 'undefined' &&
+  (navigator.language || '').toLowerCase().startsWith('ja');
+let STR = {};
+function s(key) {
+  if (STR[key]) {
+    return STR[key];
+  }
+  if (IS_JA && JA_FALLBACK[key]) {
+    return JA_FALLBACK[key];
+  }
+  return key;
+}
+const statusEl = document.getElementById('status');
+const outEl = document.getElementById('out');
+const tooltipEl = document.getElementById('tooltip');
+const toggleBtn = document.getElementById('toggleLabels');
+const toggleCommentsBtn = document.getElementById('toggleComments');
+const zoomInBtn = document.getElementById('zoomIn');
+const zoomOutBtn = document.getElementById('zoomOut');
+const zoomFitBtn = document.getElementById('zoomFit');
+const zoomLabelEl = document.getElementById('zoomLabel');
+const toggleFlagsBtn = document.getElementById('toggleFlags');
+let helpBtn = document.getElementById('help');
+if (!helpBtn) {
+  // Same self-healing as the focus panel: if the page HTML
+  // predates the help button, add it to the toolbar here.
+  const toolbarEl = document.getElementById('toolbar');
+  if (toolbarEl) {
+    helpBtn = document.createElement('button');
+    helpBtn.id = 'help';
+    helpBtn.textContent = '?';
+    toolbarEl.appendChild(helpBtn);
+  }
+}
+const flagsPanelEl = document.getElementById('flagsPanel');
+let focusPanelEl = document.getElementById('focusPanel');
+if (!focusPanelEl) {
+  // The page HTML comes from the extension host while this script
+  // ships separately; if the HTML predates the focus panel,
+  // create the element (and its styles) here so the feature
+  // still works.
+  const style = document.createElement('style');
+  style.textContent =
+    '#focusPanel{position:sticky;top:0;z-index:5;background:var(--vscode-editor-background);border:1px solid var(--vscode-editorWidget-border,#454545);border-radius:4px;padding:6px 8px;margin:6px 2px;overflow-x:auto}' +
+    '#focusPanel .fpTitle{font-size:12px;font-weight:bold;margin:2px 0 4px}' +
+    '#focusPanel table{border-collapse:collapse;font-size:12px}' +
+    '#focusPanel th,#focusPanel td{border:1px solid var(--vscode-editorWidget-border,#454545);padding:3px 8px;text-align:left}' +
+    '#focusPanel th{background:var(--vscode-editorWidget-background,#252526)}' +
+    '#focusPanel td.cond{white-space:pre-line}' +
+    '#focusPanel tbody tr{cursor:pointer}' +
+    '#focusPanel tbody tr.sel{background:rgba(255,170,0,0.28)}' +
+    '#focusPanel .none{font-size:12px;color:var(--vscode-descriptionForeground,#8b8b8b)}';
+  document.head.appendChild(style);
+  focusPanelEl = document.createElement('div');
+  focusPanelEl.id = 'focusPanel';
+  focusPanelEl.style.display = 'none';
+  outEl.parentNode.insertBefore(focusPanelEl, outEl);
+}
+
+// ---- Flags (@startyaml data) -------------------------------------------
+let currentFlags = null;
+let flagsPanelVisible = false;
+// Composite (parent) states carry no flag values of their own; only
+// leaf states do. Names are short names, as in currentStates.
+let currentComposites = new Set();
+// Composite states currently collapsed (Alt+click toggles).
+let currentCollapsed = new Set();
+// Transition graph from the source ({line, from, to}, short names),
+// used by the focus view.
+let currentEdges = [];
+// Direct children of each composite state (short names).
+let currentCompositeChildren = {};
+// State currently focused via Ctrl+click (short name), or null.
+let focusTarget = null;
+// Source line of the arc highlighted from the focus panel
+// (clicking a row), or null.
+let focusArcLine = null;
+// Path tracing (Shift+click two states): the picked endpoints, the
+// shortest paths between them, and which one is shown.
+let pathStart = null;
+let pathEnd = null;
+let pathList = [];
+let pathIndex = 0;
+
+function isCompositeState(name) {
+  if (!name) {
+    return false;
+  }
+  return (
+    currentComposites.has(name) ||
+    currentComposites.has(name.split('.').pop())
+  );
+}
+
+function escapeHtml(x) {
+  return String(x).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[c]));
+}
+
+function flagsRecordFor(name) {
+  if (!currentFlags || !currentFlags.states) {
+    return null;
+  }
+  if (currentFlags.states[name]) {
+    return currentFlags.states[name];
+  }
+  const hit = Object.entries(currentFlags.states).find(([k]) =>
+    k.endsWith('.' + name)
+  );
+  return hit ? hit[1] : null;
+}
+
+function flagsTextFor(name) {
+  if (!currentFlags || isCompositeState(name)) {
+    return '';
+  }
+  const rec = flagsRecordFor(name) || {};
+  const defaults = currentFlags.defaults || {};
+  const lines = [];
+  (currentFlags.flags || []).forEach((f) => {
+    if (rec[f] !== undefined) {
+      lines.push(`${f}: ${rec[f]}`);
+    } else if (defaults[f] !== undefined) {
+      lines.push(`${f}: ${defaults[f]}`);
+    }
+  });
+  Object.entries(rec).forEach(([k, v]) => {
+    if (!(currentFlags.flags || []).includes(k)) {
+      lines.push(`${k}: ${v}`);
+    }
+  });
+  return lines.join('\n');
+}
+
+// Tooltip for a state: its comment (while comments are hidden) plus its
+// flag values (whenever @startyaml data exists for it).
+function stateTooltipText(name) {
+  const parts = [];
+  if (!commentsVisible && currentComments[name]) {
+    parts.push(currentComments[name]);
+  }
+  const f = flagsTextFor(name);
+  if (f) {
+    parts.push(f);
+  }
+  return parts.join('\n');
+}
+
+function renderFlagsPanel() {
+  if (!flagsPanelEl) {
+    return;
+  }
+  if (!flagsPanelVisible || !currentFlags) {
+    flagsPanelEl.style.display = 'none';
+    return;
+  }
+  if (currentFlags.error) {
+    flagsPanelEl.innerHTML =
+      '<div class="err">@startyaml: ' + escapeHtml(currentFlags.error) + '</div>';
+    flagsPanelEl.style.display = 'block';
+    return;
+  }
+  const flags = currentFlags.flags || [];
+  if (!flags.length) {
+    flagsPanelEl.style.display = 'none';
+    return;
+  }
+  const names = Object.keys(currentStates).sort(
+    (a, b) => currentStates[a] - currentStates[b]
+  );
+  Object.keys(currentFlags.states || {}).forEach((k) => {
+    if (!names.includes(k)) {
+      names.push(k);
+    }
+  });
+  const defaults = currentFlags.defaults || {};
+  let html = '<table><tr><th></th>';
+  flags.forEach((f) => {
+    html +=
+      '<th class="flagHead" data-flag="' + escapeHtml(f) + '">' + escapeHtml(f) + '</th>';
+  });
+  html += '</tr>';
+  html += '<tr class="defRow"><th>' + escapeHtml(s('default')) + '</th>';
+  flags.forEach((f) => {
+    html +=
+      '<td class="defCell" data-flag="' + escapeHtml(f) + '">' +
+      (defaults[f] !== undefined ? escapeHtml(defaults[f]) : '&ndash;') +
+      '</td>';
+  });
+  html += '</tr>';
+  names.forEach((n) => {
+    const rec = flagsRecordFor(n) || {};
+    html += '<tr><th>' + escapeHtml(n) + '</th>';
+    if (isCompositeState(n)) {
+      // Parent states have no settings: blank, non-editable cells.
+      flags.forEach(() => {
+        html += '<td class="parentCell"></td>';
+      });
+      html += '</tr>';
+      return;
+    }
+    flags.forEach((f) => {
+      let content;
+      let cls = 'flagCell';
+      if (rec[f] !== undefined) {
+        content = escapeHtml(rec[f]);
+      } else if (defaults[f] !== undefined) {
+        content = escapeHtml(defaults[f]);
+        cls += ' def';
+      } else {
+        content = '&ndash;';
+      }
+      html +=
+        '<td class="' + cls + '" data-state="' + escapeHtml(n) +
+        '" data-flag="' + escapeHtml(f) + '">' + content + '</td>';
+    });
+    html += '</tr>';
+  });
+  html += '</table>';
+  flagsPanelEl.innerHTML = html;
+  flagsPanelEl.style.display = 'block';
+  if (pendingFlagRename) {
+    const th = flagsPanelEl.querySelector(
+      'th.flagHead[data-flag="' + pendingFlagRename + '"]'
+    );
+    pendingFlagRename = null;
+    if (th) {
+      startFlagRename(th);
+    }
+  }
+}
+
+// ---- Matrix editing ------------------------------------------------------
+// Cell click edits the value (written back into the @startyaml block);
+// flag header click renames the flag; header right-click inserts a new
+// flag (signal) right after it and opens its name editor.
+let pendingFlagRename = null;
+
+function finishWithInput(input, commit, value) {
+  if (input.dataset.done) {
+    return;
+  }
+  input.dataset.done = '1';
+  if (commit) {
+    commit(value !== undefined ? value : input.value);
+  } else {
+    renderFlagsPanel();
+  }
+}
+
+function startCellEdit(td) {
+  if (td.querySelector('input')) {
+    return;
+  }
+  const state = td.dataset.state;
+  const flag = td.dataset.flag;
+  const rec = flagsRecordFor(state) || {};
+  const explicit = rec[flag] !== undefined ? rec[flag] : '';
+  const def = (currentFlags.defaults || {})[flag];
+  td.innerHTML = '';
+  const input = document.createElement('input');
+  input.value = explicit;
+  if (def !== undefined) {
+    input.placeholder = def;
+  }
+  td.appendChild(input);
+  input.focus();
+  input.select();
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.isComposing) {
+      finishWithInput(input, (v) =>
+        vscode.postMessage({ type: 'setFlagValue', state, flag, value: v })
+      );
+    } else if (ev.key === 'Escape') {
+      finishWithInput(input, null);
+    }
+    ev.stopPropagation();
+  });
+  input.addEventListener('blur', () => {
+    finishWithInput(input, (v) =>
+      vscode.postMessage({ type: 'setFlagValue', state, flag, value: v })
+    );
+  });
+}
+
+function startDefaultEdit(td) {
+  if (td.querySelector('input')) {
+    return;
+  }
+  const flag = td.dataset.flag;
+  const cur = (currentFlags.defaults || {})[flag];
+  td.innerHTML = '';
+  const input = document.createElement('input');
+  input.value = cur !== undefined ? cur : '';
+  td.appendChild(input);
+  input.focus();
+  input.select();
+  const commit = (v) =>
+    vscode.postMessage({ type: 'setFlagDefault', flag, value: v });
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.isComposing) {
+      finishWithInput(input, commit);
+    } else if (ev.key === 'Escape') {
+      finishWithInput(input, null);
+    }
+    ev.stopPropagation();
+  });
+  input.addEventListener('blur', () => finishWithInput(input, commit));
+}
+
+// Right-click menu on a flag header: Insert / Delete / Cancel.
+let flagMenuEl = null;
+let flagMenuTarget = null;
+function closeFlagMenu() {
+  if (flagMenuEl) {
+    flagMenuEl.style.display = 'none';
+  }
+  flagMenuTarget = null;
+}
+function openFlagMenu(flag, x, y) {
+  if (!flagMenuEl) {
+    flagMenuEl = document.createElement('div');
+    flagMenuEl.id = 'flagMenu';
+    flagMenuEl.style.cssText =
+      'position:fixed;z-index:60;display:none;background:var(--vscode-menu-background,#252526);' +
+      'border:1px solid var(--vscode-menu-border,#454545);padding:4px;min-width:110px;' +
+      'box-shadow:0 2px 8px rgba(0,0,0,0.4);';
+    const mk = (label, action) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.style.cssText =
+        'display:block;width:100%;text-align:left;background:transparent;border:none;' +
+        'color:var(--vscode-menu-foreground,#cccccc);font:inherit;padding:4px 10px;cursor:pointer;';
+      b.addEventListener('mouseenter', () => {
+        b.style.background = 'var(--vscode-menu-selectionBackground,#04395e)';
+      });
+      b.addEventListener('mouseleave', () => {
+        b.style.background = 'transparent';
+      });
+      b.addEventListener('click', () => {
+        const target = flagMenuTarget;
+        closeFlagMenu();
+        if (target) {
+          action(target);
+        }
+      });
+      flagMenuEl.appendChild(b);
+      return b;
+    };
+    mk(s('Insert'), (target) => {
+      const existing = currentFlags.flags || [];
+      let name = 'new_signal';
+      let i = 2;
+      while (existing.includes(name)) {
+        name = 'new_signal_' + i;
+        i++;
+      }
+      pendingFlagRename = name;
+      vscode.postMessage({ type: 'insertFlag', after: target, name });
+    });
+    mk(s('Delete'), (target) => {
+      vscode.postMessage({ type: 'deleteFlag', flag: target });
+    });
+    mk(s('Cancel'), () => {});
+    document.body.appendChild(flagMenuEl);
+    document.addEventListener('mousedown', (ev) => {
+      if (flagMenuEl && !flagMenuEl.contains(ev.target)) {
+        closeFlagMenu();
+      }
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        closeFlagMenu();
+      }
+    });
+  }
+  flagMenuTarget = flag;
+  flagMenuEl.style.left = x + 'px';
+  flagMenuEl.style.top = y + 'px';
+  flagMenuEl.style.display = 'block';
+}
+
+function startFlagRename(th) {
+  if (th.querySelector('input')) {
+    return;
+  }
+  const from = th.dataset.flag;
+  th.innerHTML = '';
+  const input = document.createElement('input');
+  input.value = from;
+  th.appendChild(input);
+  input.focus();
+  input.select();
+  const commit = (v) => {
+    const to = (v || '').trim();
+    if (to && to !== from && !(currentFlags.flags || []).includes(to)) {
+      vscode.postMessage({ type: 'renameFlag', from, to });
+    } else {
+      renderFlagsPanel();
+    }
+  };
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.isComposing) {
+      finishWithInput(input, commit);
+    } else if (ev.key === 'Escape') {
+      finishWithInput(input, null);
+    }
+    ev.stopPropagation();
+  });
+  input.addEventListener('blur', () => finishWithInput(input, commit));
+}
+
+if (flagsPanelEl) {
+  flagsPanelEl.addEventListener('click', (ev) => {
+    if (ev.target.closest('input')) {
+      return;
+    }
+    clearValueHighlight();
+    const dc = ev.target.closest('td.defCell');
+    if (dc) {
+      startDefaultEdit(dc);
+      return;
+    }
+    const td = ev.target.closest('td.flagCell');
+    if (td) {
+      startCellEdit(td);
+      return;
+    }
+    const th = ev.target.closest('th.flagHead');
+    if (th) {
+      startFlagRename(th);
+    }
+  });
+  flagsPanelEl.addEventListener('contextmenu', (ev) => {
+    const th = ev.target.closest('th.flagHead');
+    if (!th) {
+      return;
+    }
+    ev.preventDefault();
+    openFlagMenu(th.dataset.flag, ev.clientX, ev.clientY);
+  });
+}
+
+// ---- Matrix hover: spotlight states sharing a flag value -----------------
+// Hovering a matrix cell spotlights every state whose effective value
+// for that flag equals the hovered cell's value. The value is only an
+// exact-match key, so expressions and Verilog literals group exactly
+// like 1/0 do (no meaning is parsed; "a & b" and "b & a" stay in
+// different groups). Matching states get an amber outline, the rest
+// of the diagram dims, and the matching matrix cells tint as well.
+// Nothing is written to the file; leaving the panel restores all.
+let valueHiKey = null;
+const valueHiSaved = new Map();
+
+// The red hover highlight writes rect styles directly, outside the
+// save/restore map above. If a state is hover-red at the moment an
+// emphasis (focus / spotlight) starts, saveInlineStyle would
+// capture the red as the "original" style and clearing the
+// emphasis would resurrect the red frame. So every hover wiring
+// registers its clear function here, emphasis application clears
+// all hovers first, and hover handlers skip emphasis-owned rects.
+const hoverClearers = [];
+
+function clearAllHovers() {
+  hoverClearers.forEach((fn) => fn());
+}
+
+function saveInlineStyle(el) {
+  if (!valueHiSaved.has(el)) {
+    valueHiSaved.set(el, {
+      stroke: el.style.stroke,
+      strokeWidth: el.style.strokeWidth,
+      fill: el.style.fill,
+      opacity: el.style.opacity,
+    });
+  }
+}
+
+function clearValueHighlight() {
+  valueHiSaved.forEach((orig, el) => {
+    el.style.stroke = orig.stroke;
+    el.style.strokeWidth = orig.strokeWidth;
+    el.style.fill = orig.fill;
+    el.style.opacity = orig.opacity;
+  });
+  valueHiSaved.clear();
+  valueHiKey = null;
+  if (flagsPanelEl) {
+    flagsPanelEl
+      .querySelectorAll('td.vhl')
+      .forEach((td) => td.classList.remove('vhl'));
+  }
+}
+
+function effectiveFlagValue(stateName, flag) {
+  const rec = flagsRecordFor(stateName) || {};
+  if (rec[flag] !== undefined) {
+    return rec[flag];
+  }
+  const defaults = (currentFlags && currentFlags.defaults) || {};
+  return defaults[flag];
+}
+
+function applyValueHighlight(flag, target) {
+  clearAllHovers();
+  const names = Object.keys(currentStates).sort(
+    (a, b) => currentStates[a] - currentStates[b]
+  );
+  Object.keys((currentFlags && currentFlags.states) || {}).forEach((k) => {
+    if (!names.includes(k)) {
+      names.push(k);
+    }
+  });
+  const matched = new Set(
+    names.filter(
+      (n) => !isCompositeState(n) && effectiveFlagValue(n, flag) === target
+    )
+  );
+  if (!matched.size) {
+    return;
+  }
+  const shortOf = (q) => q.split('.').pop();
+  const matchedShorts = new Set([...matched].map(shortOf));
+  const paintRect = (r) => {
+    saveInlineStyle(r);
+    r.style.stroke = '#e8a33d';
+    r.style.strokeWidth = '3';
+    r.style.fill = 'rgba(255, 170, 0, 0.22)';
+  };
+  const dim = (el) => {
+    saveInlineStyle(el);
+    el.style.opacity = '0.3';
+  };
+  const groups = [...outEl.querySelectorAll('g.entity, g.cluster')];
+  const loose = [...outEl.querySelectorAll('[data-loose-state]')];
+  const groupHit = (g) => {
+    const q = g.getAttribute('data-qualified-name') || '';
+    return matched.has(q) || matchedShorts.has(shortOf(q));
+  };
+  const looseHit = (el) => {
+    const a = el.getAttribute('data-loose-state') || '';
+    return matched.has(a) || matchedShorts.has(a);
+  };
+  const matchedGroups = groups.filter(groupHit);
+  const matchedLoose = loose.filter(looseHit);
+  const containsMatched = (g) =>
+    matchedGroups.some((m) => m !== g && g.contains(m)) ||
+    matchedLoose.some((el) => g.contains(el));
+  const insideMatched = (el) =>
+    matchedGroups.some((m) => m === el || m.contains(el));
+  const dimmedGroups = new Set();
+  groups.forEach((g) => {
+    if (matchedGroups.includes(g)) {
+      [...g.children].forEach((r) => {
+        if (r.tagName === 'rect' && !r.hasAttribute('data-loose-state')) {
+          paintRect(r);
+        }
+      });
+    } else if (!containsMatched(g) && !insideMatched(g)) {
+      dim(g);
+      dimmedGroups.add(g);
+    }
+  });
+  loose.forEach((el) => {
+    if (matchedLoose.includes(el)) {
+      if (el.tagName === 'rect') {
+        paintRect(el);
+      }
+    } else if (insideMatched(el)) {
+      // Part of a matched composite's content: leave as is.
+    } else {
+      const owner = el.closest('g.entity, g.cluster');
+      if (!owner || !dimmedGroups.has(owner)) {
+        dim(el);
+      }
+    }
+  });
+  outEl
+    .querySelectorAll('g.link, g.start_entity, g.end_entity')
+    .forEach((g) => {
+      if (!insideMatched(g)) {
+        dim(g);
+      }
+    });
+  flagsPanelEl.querySelectorAll('td.flagCell, td.defCell').forEach((td) => {
+    if (td.dataset.flag !== flag) {
+      return;
+    }
+    const v = td.classList.contains('defCell')
+      ? ((currentFlags && currentFlags.defaults) || {})[flag]
+      : effectiveFlagValue(td.dataset.state, flag);
+    if (v === target) {
+      td.classList.add('vhl');
+    }
+  });
+}
+
+// ---- Focus view (Ctrl+click a state) -------------------------------------
+// Ctrl+clicking a state focuses it: the state, its direct neighbours
+// and the transitions between them stay fully visible and everything
+// else dims. For a composite, its inner states and internal
+// transitions count as part of it. Ctrl+clicking another state moves
+// the focus; Ctrl+clicking the focused state again, clicking
+// anything other than the focused state (another state, its
+// parent, an arc, empty canvas), or Esc clears it. Styles go
+// through the same save/restore map as
+// the value spotlight, so the two compose: the spotlight paints
+// over the focus while hovering the matrix, and leaving the panel
+// brings the focus back. View-only; the file is never touched.
+// On macOS a Ctrl+click is delivered as a contextmenu event rather
+// than a click (and a click on the other platforms), so both event
+// handlers route Ctrl+clicks to toggleFocus.
+function applyFocusStyles() {
+  if (!focusTarget) {
+    return;
+  }
+  clearAllHovers();
+  const target = focusTarget;
+  const shortOf = (q) =>
+    q && q.startsWith('.') ? q : (q || '').split('.').pop();
+  const paintRect = (r) => {
+    saveInlineStyle(r);
+    r.style.stroke = '#e8a33d';
+    r.style.strokeWidth = '3';
+    r.style.fill = 'rgba(255, 170, 0, 0.22)';
+  };
+  const dim = (el) => {
+    saveInlineStyle(el);
+    el.style.opacity = '0.3';
+  };
+  const groups = [...outEl.querySelectorAll('g.entity, g.cluster')];
+  const loose = [...outEl.querySelectorAll('[data-loose-state]')];
+  // The target plus, for a composite, everything drawn inside it.
+  const inner = new Set([target]);
+  const targetGroup = groups.find(
+    (g) => shortOf(g.getAttribute('data-qualified-name') || '') === target
+  );
+  if (targetGroup) {
+    groups.forEach((g) => {
+      if (g !== targetGroup && targetGroup.contains(g)) {
+        inner.add(shortOf(g.getAttribute('data-qualified-name') || ''));
+      }
+    });
+    loose.forEach((el) => {
+      if (targetGroup.contains(el)) {
+        inner.add(el.getAttribute('data-loose-state'));
+      }
+    });
+  }
+  // Neighbours via transitions touching the target (or its inside);
+  // kept transitions are matched to drawn arcs by source line.
+  const keep = new Set(inner);
+  const keepLines = new Set();
+  (currentEdges || []).forEach((e) => {
+    const fromIn = e.from !== null && inner.has(e.from);
+    const toIn = e.to !== null && inner.has(e.to);
+    if (fromIn || toIn) {
+      keepLines.add(e.line);
+      if (e.from) {
+        keep.add(e.from);
+      }
+      if (e.to) {
+        keep.add(e.to);
+      }
+    }
+  });
+  const groupHit = (g) =>
+    keep.has(shortOf(g.getAttribute('data-qualified-name') || ''));
+  const looseHit = (el) => keep.has(el.getAttribute('data-loose-state') || '');
+  const keptGroups = groups.filter(groupHit);
+  const keptLoose = loose.filter(looseHit);
+  const containsKept = (g) =>
+    keptGroups.some((m) => m !== g && g.contains(m)) ||
+    keptLoose.some((el) => g.contains(el));
+  const insideKept = (el) =>
+    keptGroups.some((m) => m === el || m.contains(el));
+  const dimmedGroups = new Set();
+  groups.forEach((g) => {
+    if (keptGroups.includes(g)) {
+      if (shortOf(g.getAttribute('data-qualified-name') || '') === target) {
+        [...g.children].forEach((r) => {
+          if (r.tagName === 'rect' && !r.hasAttribute('data-loose-state')) {
+            paintRect(r);
+          }
+        });
+      }
+    } else if (!containsKept(g) && !insideKept(g)) {
+      dim(g);
+      dimmedGroups.add(g);
+    }
+  });
+  loose.forEach((el) => {
+    if (keptLoose.includes(el)) {
+      if (
+        el.tagName === 'rect' &&
+        el.getAttribute('data-loose-state') === target
+      ) {
+        paintRect(el);
+      }
+    } else if (insideKept(el)) {
+      // Inside a kept composite: leave as is.
+    } else {
+      const owner = el.closest('g.entity, g.cluster');
+      if (!owner || !dimmedGroups.has(owner)) {
+        dim(el);
+      }
+    }
+  });
+  outEl.querySelectorAll('g.link').forEach((l) => {
+    if (!keepLines.has(Number(l.getAttribute('data-source-line')))) {
+      dim(l);
+    }
+  });
+  outEl.querySelectorAll('g.start_entity, g.end_entity').forEach((g) => {
+    if (!keep.has(g.getAttribute('data-qualified-name') || '')) {
+      dim(g);
+    }
+  });
+}
+
+function restoreEmphasis() {
+  clearValueHighlight();
+  if (focusTarget) {
+    applyFocusStyles();
+  } else if (pathList.length) {
+    applyPathStyles();
+  }
+  paintFocusArc();
+}
+
+// Paints the arc chosen in the focus panel (row click) red, on
+// top of whatever emphasis is active. Styles go through the
+// shared save/restore map, so clearing restores the arc too.
+function paintFocusArc() {
+  if (focusArcLine == null || !focusTarget) {
+    return;
+  }
+  const link = [...outEl.querySelectorAll('g.link')].find(
+    (l) => Number(l.getAttribute('data-source-line')) === focusArcLine
+  );
+  if (!link) {
+    return;
+  }
+  link.querySelectorAll('path').forEach((p) => {
+    if (p.classList.contains('hit')) {
+      return;
+    }
+    saveInlineStyle(p);
+    p.style.stroke = '#e51400';
+    p.style.strokeWidth = '3.5';
+  });
+  link.querySelectorAll('polygon').forEach((p) => {
+    saveInlineStyle(p);
+    p.style.stroke = '#e51400';
+    p.style.fill = '#e51400';
+  });
+}
+
+function resetPath() {
+  pathStart = null;
+  pathEnd = null;
+  pathList = [];
+  pathIndex = 0;
+}
+
+// While the focus view is up, a table under the status line lists
+// the focused state's outgoing transitions (To + condition). For a
+// composite, transitions from inner states that leave the
+// composite count too, and those rows gain a From column. Clicking
+// a row jumps to that transition's source line.
+function renderFocusPanel() {
+  if (!focusPanelEl) {
+    return;
+  }
+  if (!focusTarget) {
+    focusPanelEl.style.display = 'none';
+    focusPanelEl.textContent = '';
+    return;
+  }
+  const inner = currentCompositeChildren[focusTarget]
+    ? descendantsOf(focusTarget)
+    : new Set();
+  const rows = (currentEdges || []).filter((e) => {
+    if (!e.from || !e.to) {
+      return false;
+    }
+    if (e.from === focusTarget) {
+      return true;
+    }
+    // An inner state's transition that leaves the composite.
+    return (
+      inner.has(e.from) && e.to !== focusTarget && !inner.has(e.to)
+    );
+  });
+  const showFrom = rows.some((e) => e.from !== focusTarget);
+  const disp = (n) => (n === '.start.' || n === '.end.' ? '[*]' : n);
+  focusPanelEl.textContent = '';
+  const title = document.createElement('div');
+  title.className = 'fpTitle';
+  title.textContent = focusTarget + ': ' + s('Outgoing transitions');
+  focusPanelEl.appendChild(title);
+  if (!rows.length) {
+    const none = document.createElement('div');
+    none.className = 'none';
+    none.textContent = s('No outgoing transitions');
+    focusPanelEl.appendChild(none);
+  } else {
+    const table = document.createElement('table');
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+    (showFrom
+      ? [s('From'), s('To'), s('Condition')]
+      : [s('To'), s('Condition')]
+    ).forEach((h) => {
+      const th = document.createElement('th');
+      th.textContent = h;
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    rows.forEach((e) => {
+      const tr = document.createElement('tr');
+      if (showFrom) {
+        const td = document.createElement('td');
+        td.textContent = disp(e.from);
+        tr.appendChild(td);
+      }
+      const tdTo = document.createElement('td');
+      tdTo.textContent = disp(e.to);
+      tr.appendChild(tdTo);
+      const tdCond = document.createElement('td');
+      tdCond.className = 'cond';
+      const label = currentLabels[e.line];
+      tdCond.textContent = label ? label.replace(/\\n/g, '\n') : '–';
+      tr.appendChild(tdCond);
+      if (e.line === focusArcLine) {
+        tr.className = 'sel';
+      }
+      tr.addEventListener('click', () => {
+        // Jump to the line and highlight the arc on the diagram.
+        focusArcLine = e.line;
+        vscode.postMessage({ type: 'jump', line: e.line });
+        restoreEmphasis();
+        renderFocusPanel();
+      });
+      tr.addEventListener('contextmenu', (ev) => {
+        // Same as right-clicking the arc itself: open the
+        // attribute editor for this transition.
+        ev.preventDefault();
+        ev.stopPropagation();
+        vscode.postMessage({
+          type: 'select',
+          line: e.line,
+          name: '',
+          kind: 'link',
+        });
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    focusPanelEl.appendChild(table);
+  }
+  focusPanelEl.style.display = 'block';
+}
+
+// The usage text is no longer shown permanently; the toolbar's
+// help button toggles it in the status line.
+let helpVisible = false;
+
+function usageText() {
+  return s('Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click two states to trace the path between them. Alt+click a composite state to collapse or expand its sub-states.');
+}
+
+function restoreStatusHint() {
+  // Both usage variants live behind the help button; with help
+  // off the status line stays empty.
+  if (!helpVisible) {
+    statusEl.textContent = '';
+    return;
+  }
+  statusEl.textContent = labelsVisible
+    ? usageText()
+    : s('Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.');
+}
+
+function toggleFocus(name) {
+  if (!name || !(name in currentStates)) {
+    return;
+  }
+  resetPath();
+  focusArcLine = null;
+  restoreStatusHint();
+  focusTarget = focusTarget === name ? null : name;
+  // Lets the extension bind Esc to clearing the focus even while
+  // the text editor (not this webview) has keyboard focus.
+  vscode.postMessage({
+    type: 'focusActive',
+    active: !!(focusTarget || pathStart),
+  });
+  restoreEmphasis();
+  renderFocusPanel();
+}
+
+function clearFocus() {
+  if (!focusTarget && !pathStart) {
+    return;
+  }
+  focusTarget = null;
+  resetPath();
+  focusArcLine = null;
+  vscode.postMessage({ type: 'focusActive', active: false });
+  clearValueHighlight();
+  restoreStatusHint();
+  renderFocusPanel();
+}
+
+// ---- Path tracing (Shift+click two states) -------------------------------
+// Shift+click a start state, then an end state: one shortest path
+// between them is painted (states and arcs) and the rest dims; the
+// route is written to the status line. If several shortest paths
+// exist, Shift+clicking the end state again cycles through them.
+// A composite endpoint stands for the composite and all its inner
+// states (the path enters/leaves through whichever inner state
+// fits). Clearing follows the same rules as the focus view:
+// Esc, or clicking anything else. View-only.
+function descendantsOf(name) {
+  const out = new Set();
+  const walk = (n) => {
+    (currentCompositeChildren[n] || []).forEach((c) => {
+      if (!out.has(c)) {
+        out.add(c);
+        walk(c);
+      }
+    });
+  };
+  walk(name);
+  return out;
+}
+
+function endpointNodes(name) {
+  const set = new Set([name]);
+  descendantsOf(name).forEach((d) => set.add(d));
+  return set;
+}
+
+function computeShortestPaths(start, end) {
+  const starts = endpointNodes(start);
+  const ends = endpointNodes(end);
+  const adj = new Map();
+  const radj = new Map();
+  const push = (m, k, v) => {
+    if (!m.has(k)) {
+      m.set(k, []);
+    }
+    m.get(k).push(v);
+  };
+  (currentEdges || []).forEach((e) => {
+    if (!e.from || !e.to) {
+      return;
+    }
+    push(adj, e.from, { to: e.to, line: e.line });
+    push(radj, e.to, { to: e.from, line: e.line });
+  });
+  const bfs = (seeds, graph) => {
+    const dist = new Map();
+    const queue = [];
+    seeds.forEach((n) => {
+      dist.set(n, 0);
+      queue.push(n);
+    });
+    while (queue.length) {
+      const u = queue.shift();
+      (graph.get(u) || []).forEach((ed) => {
+        if (!dist.has(ed.to)) {
+          dist.set(ed.to, dist.get(u) + 1);
+          queue.push(ed.to);
+        }
+      });
+    }
+    return dist;
+  };
+  const distS = bfs(starts, adj);
+  const distE = bfs(ends, radj);
+  let total = Infinity;
+  ends.forEach((n) => {
+    if (distS.has(n)) {
+      total = Math.min(total, distS.get(n));
+    }
+  });
+  if (!isFinite(total) || total === 0) {
+    return [];
+  }
+  const paths = [];
+  const walk = (u, nodes, lines) => {
+    if (paths.length >= 50) {
+      return;
+    }
+    if (ends.has(u) && nodes.length > 1) {
+      paths.push({ nodes: [...nodes], lines: [...lines] });
+      return;
+    }
+    (adj.get(u) || []).forEach((ed) => {
+      const v = ed.to;
+      if (
+        distS.get(v) === distS.get(u) + 1 &&
+        distS.get(u) + 1 + (distE.has(v) ? distE.get(v) : Infinity) ===
+          total
+      ) {
+        nodes.push(v);
+        lines.push(ed.line);
+        walk(v, nodes, lines);
+        nodes.pop();
+        lines.pop();
+      }
+    });
+  };
+  starts.forEach((s0) => {
+    if (distE.has(s0) && distE.get(s0) === total) {
+      walk(s0, [s0], []);
+    }
+  });
+  return paths;
+}
+
+function pathRouteText(path) {
+  let out = path.nodes[0];
+  path.lines.forEach((ln, i) => {
+    const label = currentLabels[ln];
+    out += label
+      ? ' →(' + label.replace(/\\n/g, ' ') + ') '
+      : ' → ';
+    out += path.nodes[i + 1];
+  });
+  return out;
+}
+
+function showPathStatus() {
+  if (!pathStart) {
+    return;
+  }
+  if (!pathEnd) {
+    statusEl.textContent =
+      s('Path') + ': ' + pathStart + ' → ? (' + s('Click the end state') + ')';
+    return;
+  }
+  if (!pathList.length) {
+    statusEl.textContent = s('No path') + ': ' + pathStart + ' → ' + pathEnd;
+    return;
+  }
+  const head =
+    pathList.length > 1
+      ? s('Path') + ' ' + (pathIndex + 1) + '/' + pathList.length + ': '
+      : s('Path') + ': ';
+  statusEl.textContent = head + pathRouteText(pathList[pathIndex]);
+}
+
+// Paints the given states (amber) and arcs; with dimRest, everything
+// else dims. Used for a full path (dimRest) and for painting just
+// the picked endpoint(s) before a path exists (no dimming).
+function paintPath(nodes, lines, dimRest) {
+  clearAllHovers();
+  const keep = new Set(nodes);
+  const keepLines = new Set(lines);
+  const paintRect = (r) => {
+    saveInlineStyle(r);
+    r.style.stroke = '#e8a33d';
+    r.style.strokeWidth = '3';
+    r.style.fill = 'rgba(255, 170, 0, 0.22)';
+  };
+  const dim = (el) => {
+    saveInlineStyle(el);
+    el.style.opacity = '0.3';
+  };
+  const shortOf = (q) =>
+    q && q.startsWith('.') ? q : (q || '').split('.').pop();
+  const groups = [...outEl.querySelectorAll('g.entity, g.cluster')];
+  const loose = [...outEl.querySelectorAll('[data-loose-state]')];
+  const groupHit = (g) =>
+    keep.has(shortOf(g.getAttribute('data-qualified-name') || ''));
+  const looseHit = (el) => keep.has(el.getAttribute('data-loose-state') || '');
+  const keptGroups = groups.filter(groupHit);
+  const keptLoose = loose.filter(looseHit);
+  const containsKept = (g) =>
+    keptGroups.some((m) => m !== g && g.contains(m)) ||
+    keptLoose.some((el) => g.contains(el));
+  const insideKept = (el) =>
+    keptGroups.some((m) => m === el || m.contains(el));
+  const dimmedGroups = new Set();
+  groups.forEach((g) => {
+    if (keptGroups.includes(g)) {
+      [...g.children].forEach((r) => {
+        if (r.tagName === 'rect' && !r.hasAttribute('data-loose-state')) {
+          paintRect(r);
+        }
+      });
+    } else if (dimRest && !containsKept(g) && !insideKept(g)) {
+      dim(g);
+      dimmedGroups.add(g);
+    }
+  });
+  loose.forEach((el) => {
+    if (keptLoose.includes(el)) {
+      if (el.tagName === 'rect') {
+        paintRect(el);
+      }
+    } else if (insideKept(el)) {
+      // Inside a kept composite: leave as is.
+    } else if (dimRest) {
+      const owner = el.closest('g.entity, g.cluster');
+      if (!owner || !dimmedGroups.has(owner)) {
+        dim(el);
+      }
+    }
+  });
+  outEl.querySelectorAll('g.link').forEach((l) => {
+    if (keepLines.has(Number(l.getAttribute('data-source-line')))) {
+      l.querySelectorAll('path').forEach((p) => {
+        if (!p.classList.contains('hit')) {
+          saveInlineStyle(p);
+          p.style.stroke = '#e8a33d';
+          p.style.strokeWidth = '3';
+        }
+      });
+    } else if (dimRest) {
+      dim(l);
+    }
+  });
+  if (dimRest) {
+    outEl.querySelectorAll('g.start_entity, g.end_entity').forEach((g) => {
+      if (!keep.has(g.getAttribute('data-qualified-name') || '')) {
+        dim(g);
+      }
+    });
+  }
+}
+
+function applyPathStyles() {
+  const path = pathList[pathIndex];
+  if (path) {
+    paintPath(path.nodes, path.lines, true);
+  }
+}
+
+function pathPick(name) {
+  if (!name || !(name in currentStates)) {
+    return;
+  }
+  // Path tracing and the focus view exclude each other.
+  focusTarget = null;
+  focusArcLine = null;
+  renderFocusPanel();
+  if (pathStart && pathEnd && name === pathEnd && pathList.length > 1) {
+    // Cycle through the shortest paths.
+    pathIndex = (pathIndex + 1) % pathList.length;
+    restoreEmphasis();
+    showPathStatus();
+    return;
+  }
+  if (pathStart && !pathEnd && name === pathStart) {
+    clearFocus();
+    return;
+  }
+  if (pathStart && pathEnd) {
+    // A trace is already complete: start a new one from here.
+    resetPath();
+  }
+  if (!pathStart) {
+    pathStart = name;
+    clearValueHighlight();
+    paintPath([name], [], false);
+  } else {
+    pathEnd = name;
+    pathList = computeShortestPaths(pathStart, pathEnd);
+    pathIndex = 0;
+    if (pathList.length) {
+      restoreEmphasis();
+    } else {
+      clearValueHighlight();
+      paintPath([pathStart, pathEnd], [], false);
+    }
+  }
+  showPathStatus();
+  vscode.postMessage({
+    type: 'focusActive',
+    active: !!(focusTarget || pathStart),
+  });
+}
+
+if (flagsPanelEl) {
+  flagsPanelEl.addEventListener('mouseover', (ev) => {
+    if (
+      !currentFlags ||
+      currentFlags.error ||
+      flagsPanelEl.querySelector('input')
+    ) {
+      return;
+    }
+    const td =
+      ev.target.closest && ev.target.closest('td.flagCell, td.defCell');
+    if (!td) {
+      if (valueHiKey !== null) {
+        restoreEmphasis();
+      }
+      return;
+    }
+    const flag = td.dataset.flag;
+    const target = td.classList.contains('defCell')
+      ? ((currentFlags && currentFlags.defaults) || {})[flag]
+      : effectiveFlagValue(td.dataset.state, flag);
+    const key = flag + ' ' + typeof target + ':' + String(target);
+    if (key === valueHiKey) {
+      return;
+    }
+    clearValueHighlight();
+    valueHiKey = key;
+    applyValueHighlight(flag, target);
+  });
+  flagsPanelEl.addEventListener('mouseleave', () => restoreEmphasis());
+}
+
+if (toggleFlagsBtn) {
+  toggleFlagsBtn.addEventListener('click', () => {
+    flagsPanelVisible = !flagsPanelVisible;
+    toggleFlagsBtn.classList.toggle('active', flagsPanelVisible);
+    renderFlagsPanel();
+  });
+}
+
+if (helpBtn) {
+  helpBtn.addEventListener('click', () => {
+    helpVisible = !helpVisible;
+    helpBtn.classList.toggle('active', helpVisible);
+    // While a path trace owns the status line, leave it alone;
+    // the flag takes effect when the trace clears.
+    if (!pathStart) {
+      restoreStatusHint();
+    }
+  });
+}
+
+// ---- Zoom -------------------------------------------------------------
+// 'fit' scales the whole diagram into the visible preview area;
+// 'manual' uses zoomScale (entered via the +/- buttons, continuing
+// from whatever scale is currently effective).
+let zoomMode = 'fit';
+let zoomScale = 1;
+let effectiveScale = 1;
+
+function applyZoom() {
+  const svg = outEl.querySelector('svg');
+  if (!svg) {
+    return;
+  }
+  const nw = parseFloat(svg.getAttribute('width'));
+  const nh = parseFloat(svg.getAttribute('height'));
+  if (!nw || !nh) {
+    return;
+  }
+  let scale;
+  if (zoomMode === 'fit') {
+    const availW = Math.max(50, outEl.clientWidth - 16);
+    const availH = Math.max(
+      50,
+      window.innerHeight - outEl.getBoundingClientRect().top - 16
+    );
+    scale = Math.min(availW / nw, availH / nh);
+    if (!isFinite(scale) || scale <= 0) {
+      scale = 1;
+    }
+  } else {
+    scale = zoomScale;
+  }
+  effectiveScale = scale;
+  svg.style.width = Math.max(1, Math.round(nw * scale)) + 'px';
+  svg.style.height = 'auto';
+  svg.style.maxWidth = 'none';
+  if (zoomLabelEl) {
+    zoomLabelEl.textContent = Math.round(scale * 100) + '%';
+  }
+}
+
+if (zoomInBtn) {
+  zoomInBtn.addEventListener('click', () => {
+    zoomMode = 'manual';
+    zoomScale = Math.min(10, effectiveScale * 1.25);
+    applyZoom();
+  });
+  zoomOutBtn.addEventListener('click', () => {
+    zoomMode = 'manual';
+    zoomScale = Math.max(0.05, effectiveScale / 1.25);
+    applyZoom();
+  });
+  zoomFitBtn.addEventListener('click', () => {
+    zoomMode = 'fit';
+    applyZoom();
+  });
+}
+window.addEventListener('resize', () => {
+    if (zoomMode === 'fit') {
+      applyZoom();
+    }
+  });
+  // 'f' key = fit to screen. Ignored while typing in the edit form.
+  document.addEventListener('keydown', (ev) => {
+    if (
+      (ev.key === 'f' || ev.key === 'F') &&
+      !ev.ctrlKey &&
+      !ev.metaKey &&
+      !ev.altKey &&
+      !ev.isComposing
+    ) {
+      const tag = (ev.target && ev.target.tagName) || '';
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        zoomMode = 'fit';
+        applyZoom();
+      }
+    }
+  });
+  // Trackpad pinch arrives as a ctrl+wheel event in Chromium, so this
+  // one handler covers both pinch in/out and Ctrl+mouse-wheel zoom.
+  // Plain wheel keeps its normal scroll behaviour.
+  outEl.addEventListener(
+    'wheel',
+    (ev) => {
+      if (!ev.ctrlKey) {
+        return;
+      }
+      ev.preventDefault();
+      const svg = outEl.querySelector('svg');
+      if (!svg) {
+        return;
+      }
+      const unit = ev.deltaMode === 1 ? 33 : 1;
+      const factor = Math.exp(-ev.deltaY * unit * 0.0025);
+      const before = svg.getBoundingClientRect();
+      const rx = (ev.clientX - before.left) / Math.max(1, before.width);
+      const ry = (ev.clientY - before.top) / Math.max(1, before.height);
+      zoomMode = 'manual';
+      zoomScale = Math.min(10, Math.max(0.05, effectiveScale * factor));
+      applyZoom();
+      const after = svg.getBoundingClientRect();
+      window.scrollBy(
+        after.left + rx * after.width - ev.clientX,
+        after.top + ry * after.height - ev.clientY
+      );
+    },
+    { passive: false }
+  );
+
+let plantuml = null;
+let renderSeq = 0;
+let currentLabels = {};
+let currentStates = {};
+let currentComments = {};
+let labelsVisible = true;
+let commentsVisible = true;
+
+toggleBtn.addEventListener('click', () => {
+  vscode.postMessage({ type: 'toggleLabels' });
+});
+toggleCommentsBtn.addEventListener('click', () => {
+  vscode.postMessage({ type: 'toggleComments' });
+});
+
+async function ensureEngine() {
+  if (!plantuml) {
+    plantuml = await import(window.__plantumlModuleUrl);
+  }
+  return plantuml;
+}
+
+// The "▸ sub-states" marker in a collapsed composite's
+// description area is clickable: a plain click on it expands
+// the composite again (Alt+click on the state also works).
+function wireCollapseMarkers() {
+  if (!currentCollapsed.size) {
+    return;
+  }
+  outEl.querySelectorAll('text').forEach((t) => {
+    if ((t.textContent || '').trim() !== '▸ sub-states') {
+      return;
+    }
+    const g = t.closest('g[data-qualified-name]');
+    if (!g) {
+      return;
+    }
+    const q = g.getAttribute('data-qualified-name') || '';
+    const short = q.split('.').pop();
+    if (!currentCollapsed.has(short)) {
+      return;
+    }
+    t.style.cursor = 'pointer';
+    t.setAttribute('fill', '#e8a33d');
+    t.setAttribute('font-weight', 'bold');
+    const title = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'title'
+    );
+    title.textContent = s('Click to expand');
+    t.appendChild(title);
+    t.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      vscode.postMessage({ type: 'toggleCollapse', name: short });
+    });
+  });
+}
+
+async function render(text) {
+  const seq = ++renderSeq;
+  statusEl.textContent = s('Rendering...');
+  let mod;
+  try {
+    mod = await ensureEngine();
+  } catch (e) {
+    statusEl.textContent = s('PlantUML engine failed to load: ') + e;
+    return;
+  }
+  mod.renderToString(
+    text.split(/\r\n|\r|\n/),
+    (svg) => {
+      if (seq !== renderSeq) return;
+      clearValueHighlight();
+      outEl.innerHTML = svg;
+      wireInteractions();
+      wireCollapseMarkers();
+      restoreStatusHint();
+      toggleBtn.textContent = labelsVisible ? s('Hide transition labels') : s('Show transition labels');
+      toggleCommentsBtn.textContent = commentsVisible ? s('Hide state comments') : s('Show state comments');
+      if (helpBtn) {
+        helpBtn.title = s('Show usage');
+      }
+      if (zoomFitBtn) {
+        zoomFitBtn.textContent = s('Fit to screen');
+        zoomInBtn.title = s('Zoom in');
+        zoomOutBtn.title = s('Zoom out');
+      }
+      applyZoom();
+    },
+    (err) => {
+      if (seq !== renderSeq) return;
+      statusEl.textContent = s('Render error: ') + err + '\n' + s('(previous diagram kept)');
+    }
+  );
+}
+
+function showTooltip(text, x, y) {
+  tooltipEl.textContent = text;
+  tooltipEl.style.display = 'block';
+  tooltipEl.style.left = x + 12 + 'px';
+  tooltipEl.style.top = y + 12 + 'px';
+}
+
+function hideTooltip() {
+  tooltipEl.style.display = 'none';
+}
+
+function wireInteractions() {
+  const svgRoot = outEl.querySelector('svg');
+  if (svgRoot) {
+    // A click on empty canvas (with or without Alt) clears the
+    // focus view. Clicks on states and arcs stopPropagation, so
+    // only true background clicks reach this handler.
+    svgRoot.addEventListener('click', () => {
+      clearFocus();
+    });
+  }
+  const nodes = outEl.querySelectorAll('[data-source-line]');
+  nodes.forEach((g) => {
+    const line = Number(g.getAttribute('data-source-line'));
+    const name = g.getAttribute('data-qualified-name') || '';
+    const cls = g.getAttribute('class') || '';
+    const jump = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      vscode.postMessage({ type: 'jump', line, name, kind: cls });
+    };
+    const select = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (name && name !== '.start.' && name !== '.end.') {
+        vscode.postMessage({ type: 'select', line, name, kind: cls });
+      } else if (cls === 'link') {
+        vscode.postMessage({ type: 'select', line, name, kind: cls });
+      } else {
+        jump(ev);
+      }
+    };
+    g.addEventListener('click', (ev) => {
+      if (ev.altKey && cls !== 'link') {
+        // Alt+click a composite state collapses / expands it.
+        ev.preventDefault();
+        ev.stopPropagation();
+        const short = name ? name.split('.').pop() : '';
+        if (short && currentComposites.has(short)) {
+          vscode.postMessage({ type: 'toggleCollapse', name: short });
+        }
+        return;
+      }
+      if (
+        ev.shiftKey &&
+        cls !== 'link' &&
+        name &&
+        name !== '.start.' &&
+        name !== '.end.'
+      ) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        pathPick(name.split('.').pop());
+        return;
+      }
+      if (
+        ev.ctrlKey &&
+        cls !== 'link' &&
+        name &&
+        name !== '.start.' &&
+        name !== '.end.'
+      ) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleFocus(name.split('.').pop());
+        return;
+      }
+      if (focusTarget || pathStart) {
+        // While the focus view or a path trace is up, clicking
+        // anything other than the focused state itself — another
+        // state, its parent, an arc — just clears it (the click
+        // is consumed, no jump). Clicking the focused state
+        // itself jumps as usual.
+        const clicked =
+          cls === 'link' || !name ? null : name.split('.').pop();
+        if (!(focusTarget && clicked === focusTarget)) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          clearFocus();
+          return;
+        }
+      }
+      jump(ev);
+    });
+    g.addEventListener('contextmenu', (ev) => {
+      // macOS delivers Ctrl+click as contextmenu: focus, not edit.
+      if (
+        ev.ctrlKey &&
+        cls !== 'link' &&
+        name &&
+        name !== '.start.' &&
+        name !== '.end.'
+      ) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleFocus(name.split('.').pop());
+        return;
+      }
+      select(ev);
+    });
+    if (cls === 'link') {
+      // The visible arc is a 1px stroke and hard to hover/click.
+      // Add an invisible fat twin of the path as the hit area.
+      const visiblePath = g.querySelector('path');
+      if (visiblePath && !g.querySelector('path.hit')) {
+        const hit = visiblePath.cloneNode();
+        hit.removeAttribute('id');
+        hit.setAttribute('class', 'hit');
+        hit.setAttribute(
+          'style',
+          'stroke:rgba(0,0,0,0);stroke-width:16;fill:none;pointer-events:stroke;'
+        );
+        g.appendChild(hit);
+      }
+      const label = currentLabels[line];
+      if (label) {
+        g.addEventListener('mousemove', (ev) => {
+          ev.stopPropagation();
+          // Always pop the label on arc hover, whether labels are
+          // currently shown or hidden.
+          showTooltip(label.replace(/\\n/g, '\n'), ev.clientX, ev.clientY);
+        });
+        g.addEventListener('mouseleave', hideTooltip);
+      }
+    }
+    if (cls === 'entity' || cls === 'cluster') {
+      const short = name.split('.').pop();
+      // States that carry visible content under their name — a comment
+      // (description), or inner states in a composite — should only
+      // react (tooltip / highlight) in the name band; the area below
+      // belongs to the content, not to the state itself.
+      const childTexts = [...g.children].filter((e) => e.tagName === 'text');
+      const nameText = childTexts.find(
+        (e) => (e.textContent || '').trim() === short
+      );
+      const hasDesc = childTexts.some((e) => {
+        const c = (e.textContent || '').trim();
+        return c !== '' && c !== short && !(c in currentStates);
+      });
+      const hasInner =
+        g.querySelector('g.link, g.start_entity, g.entity, g.cluster') !==
+          null ||
+        childTexts.some((e) => {
+          const c = (e.textContent || '').trim();
+          return c !== '' && c !== short && c in currentStates;
+        });
+      const bandRestricted = hasDesc || hasInner;
+      const boxRect = [...g.children].find((e) => e.tagName === 'rect');
+      const sepLine = [...g.children].find((e) => e.tagName === 'line');
+      const inNameBand = (ev) => {
+        if (ev.target === nameText) {
+          return true;
+        }
+        if (!boxRect || ev.target !== boxRect || !nameText) {
+          return false;
+        }
+        try {
+          const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(
+            boxRect.getScreenCTM().inverse()
+          );
+          const nb = nameText.getBBox();
+          const bottom = sepLine ? sepLine.getBBox().y : nb.y + nb.height + 3;
+          return pt.y <= bottom;
+        } catch (e) {
+          return false;
+        }
+      };
+      // Hover highlight in JS (not CSS :hover, which also fires when
+      // hovering inner states/links of a composite and would paint
+      // every direct-child rect, inner states included). Highlight
+      // only this state's own box, and only while the pointer is over
+      // the state's own area — not over a nested link, subgroup or
+      // loose inner state.
+      // Evaluated per event: wireLooseStates (which marks the inner
+      // states' rects) runs after this wiring.
+      const setHi = (on) => {
+        [...g.children].forEach((r) => {
+          if (r.tagName !== 'rect' || r.hasAttribute('data-loose-state')) {
+            return;
+          }
+          if (valueHiSaved.has(r)) {
+            return; // an emphasis (focus / spotlight) owns this rect
+          }
+          r.style.stroke = on ? '#e51400' : '';
+          r.style.strokeWidth = on ? '2' : '';
+        });
+      };
+      hoverClearers.push(() => setHi(false));
+      // Both events: 'mouseover' catches moves onto inner states
+      // (whose mousemove is stopped for their tooltips), 'mousemove'
+      // re-checks the name band while moving inside the state's own
+      // box (same target, so mouseover does not refire there).
+      const hiCheck = (ev) => {
+        const tgt = ev.target;
+        const innerGroup =
+          tgt.closest && tgt.closest('g.link, g.entity, g.cluster');
+        const overLoose =
+          tgt.hasAttribute && tgt.hasAttribute('data-loose-state');
+        setHi(
+          (!innerGroup || innerGroup === g) &&
+            !overLoose &&
+            (!bandRestricted || inNameBand(ev))
+        );
+      };
+      g.addEventListener('mouseover', hiCheck);
+      g.addEventListener('mousemove', hiCheck);
+      g.addEventListener('mouseleave', () => setHi(false));
+      if (stateTooltipText(short)) {
+        g.addEventListener('mousemove', (ev) => {
+          // Hovers over a nested link or subgroup belong to that
+          // element, not to this (composite) state.
+          const inner = ev.target.closest('g.link, g.entity, g.cluster');
+          if (inner && inner !== g) {
+            return;
+          }
+          if (bandRestricted && nameText && !inNameBand(ev)) {
+            hideTooltip();
+            return;
+          }
+          const tip = stateTooltipText(short);
+          if (tip) {
+            showTooltip(tip, ev.clientX, ev.clientY);
+          }
+        });
+        g.addEventListener('mouseleave', hideTooltip);
+      }
+    }
+  });
+  wireLooseStates();
+  applyTextHiding(outEl);
+}
+
+// Hides label texts in place (visibility) instead of removing
+// them from the source, so the diagram layout stays exactly the same.
+// (State comments use the older render-copy strip instead: the user
+// prefers the compact layout it gives, accepting that it changes.)
+function applyTextHiding(svgEl) {
+  if (!labelsVisible) {
+    svgEl.querySelectorAll('g.link text').forEach((el) => {
+      el.style.visibility = 'hidden';
+    });
+  }
+}
+
+// With `hide empty description`, PlantUML emits no <g class="entity">
+// for description-less states: the box rect and name text sit loose in
+// the SVG. Wire those by name using the state->line map from the extension.
+function wireLooseStates() {
+  outEl.querySelectorAll('text').forEach((t) => {
+    const name = (t.textContent || '').trim();
+    const line = currentStates[name];
+    if (t.closest('g.link, g.start_entity, g.end_entity')) {
+      return;
+    }
+    const grp = t.closest('g.entity, g.cluster');
+    if (grp) {
+      // Inside a group: the group's own name and its description texts
+      // are handled by the group itself. But inner states of a composite
+      // are loose rect+text pairs inside the parent group — wire those.
+      const own = (grp.getAttribute('data-qualified-name') || '')
+        .split('.')
+        .pop();
+      if (name === own || line === undefined) {
+        return;
+      }
+    } else if (line === undefined) {
+      return;
+    }
+    // Pair the text with the SMALLEST rect in the same parent that
+    // contains the text. (Scanning previous siblings is wrong inside
+    // composites: it can walk back to the cluster's big border rect,
+    // which then swallows hovers/clicks meant for the inner arcs.)
+    let rect = null;
+    try {
+      const tb = t.getBBox();
+      const cx = tb.x + tb.width / 2;
+      const cy = tb.y + tb.height / 2;
+      let bestArea = Infinity;
+      t.parentElement.querySelectorAll(':scope > rect').forEach((r) => {
+        const rb = r.getBBox();
+        if (
+          cx >= rb.x &&
+          cx <= rb.x + rb.width &&
+          cy >= rb.y &&
+          cy <= rb.y + rb.height
+        ) {
+          const area = rb.width * rb.height;
+          if (area < bestArea) {
+            bestArea = area;
+            rect = r;
+          }
+        }
+      });
+    } catch (e) {
+      rect = null;
+    }
+    const on = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.type === 'click' && ev.altKey) {
+        // Alt+click a composite state collapses / expands it (a
+        // collapsed composite without a description renders as a
+        // loose rect + text pair like this one).
+        if (currentComposites.has(name)) {
+          vscode.postMessage({ type: 'toggleCollapse', name });
+        }
+        return;
+      }
+      if (ev.type === 'click' && ev.shiftKey) {
+        pathPick(name);
+        return;
+      }
+      if (ev.type === 'click' && ev.ctrlKey) {
+        toggleFocus(name);
+        return;
+      }
+      if (ev.type === 'contextmenu' && ev.ctrlKey) {
+        // macOS delivers Ctrl+click as contextmenu: focus, not edit.
+        toggleFocus(name);
+        return;
+      }
+      if (
+        ev.type === 'click' &&
+        (focusTarget || pathStart) &&
+        name !== focusTarget
+      ) {
+        // Same rule as for grouped states: clicking anything but
+        // the focused state clears the emphasis, click consumed.
+        clearFocus();
+        return;
+      }
+      if (ev.type === 'contextmenu') {
+        vscode.postMessage({ type: 'select', line, name, kind: 'entity' });
+      } else {
+        vscode.postMessage({ type: 'jump', line, name, kind: 'entity' });
+      }
+    };
+    const targets = rect ? [t, rect] : [t];
+    targets.forEach((el) => el.setAttribute('data-loose-state', name));
+    if (stateTooltipText(name)) {
+      // Attach to the whole box (rect + name text), not just the text,
+      // so hovering the edges of the state also shows the tooltip.
+      targets.forEach((el) => {
+        el.addEventListener('mousemove', (ev) => {
+          ev.stopPropagation();
+          const tip = stateTooltipText(name);
+          if (tip) {
+            showTooltip(tip, ev.clientX, ev.clientY);
+          }
+        });
+        el.addEventListener('mouseleave', hideTooltip);
+      });
+    }
+    targets.forEach((el) => {
+      el.style.cursor = 'pointer';
+      el.addEventListener('click', on);
+      el.addEventListener('contextmenu', on);
+    });
+    if (rect) {
+      const origStroke = rect.getAttribute('stroke');
+      const origWidth = rect.getAttribute('stroke-width');
+      const hi = () => {
+        if (valueHiSaved.has(rect)) {
+          return; // an emphasis (focus / spotlight) owns this rect
+        }
+        rect.setAttribute('stroke', '#e51400');
+        rect.setAttribute('stroke-width', '2');
+      };
+      const lo = () => {
+        if (valueHiSaved.has(rect)) {
+          return;
+        }
+        if (origStroke === null) {
+          rect.removeAttribute('stroke');
+        } else {
+          rect.setAttribute('stroke', origStroke);
+        }
+        if (origWidth === null) {
+          rect.removeAttribute('stroke-width');
+        } else {
+          rect.setAttribute('stroke-width', origWidth);
+        }
+      };
+      hoverClearers.push(lo);
+      targets.forEach((el) => {
+        el.addEventListener('mouseenter', hi);
+        el.addEventListener('mouseleave', lo);
+      });
+    }
+  });
+}
+
+const editorEl = document.getElementById('editor');
+// Esc cancels the property editor no matter where the focus is
+// (the form's own onkeydown only fires while focus is inside it).
+// Matrix cell inputs and the flag menu stopPropagation / handle
+// their own Esc first, so this only fires for the form itself.
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || ev.isComposing) {
+    return;
+  }
+  if (flagMenuEl && flagMenuEl.style.display === 'block') {
+    return; // the menu's own handler closes it; next Esc closes the form
+  }
+  if (editorEl.style.display === 'block') {
+    editorEl.style.display = 'none';
+  } else if (focusTarget || pathStart) {
+    clearFocus();
+  }
+});
+let selection = null;
+
+const LINE_STYLE_OPTS = [
+  ['', 'Not specified'],
+  ['bold', 'Bold'],
+  ['dashed', 'Dashed'],
+  ['dotted', 'Dotted'],
+];
+// Typical color patterns for diagrams: pastel row for fills,
+// standard colors for lines. '' means "no color specified".
+const COLOR_PRESETS = [
+  ['No color', ''],
+  ['White', '#FFFFFF'],
+  ['Light gray', '#EEEEEE'],
+  ['Pink', '#FFCCCC'],
+  ['Light orange', '#FFE0B2'],
+  ['Light yellow', '#FFF3B0'],
+  ['Light green', '#C8E6C9'],
+  ['Light blue', '#BBDEFB'],
+  ['Light purple', '#E1BEE7'],
+  ['Red', '#FF0000'],
+  ['Orange', '#FFA500'],
+  ['Green', '#008000'],
+  ['Blue', '#0000FF'],
+  ['Purple', '#800080'],
+  ['Gray', '#808080'],
+  ['Black', '#000000'],
+];
+
+// Resolves a PlantUML color value ('red', 'FFAAAA', '#FFAAAA') to a
+// '#rrggbb' string for the swatch / native color picker, or null.
+function resolveColorHex(value) {
+  let v = (value || '').trim();
+  if (!v) {
+    return null;
+  }
+  if (/^[0-9A-Fa-f]{6}$/.test(v)) {
+    return '#' + v.toLowerCase();
+  }
+  if (/^[0-9A-Fa-f]{3}$/.test(v)) {
+    return '#' + v.split('').map((c) => c + c).join('').toLowerCase();
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000001';
+    ctx.fillStyle = v.startsWith('#') ? v : v;
+    ctx.fillRect(0, 0, 1, 1);
+    const d = ctx.getImageData(0, 0, 1, 1).data;
+    const hex = '#' + [d[0], d[1], d[2]].map((n) => n.toString(16).padStart(2, '0')).join('');
+    // An unresolvable value keeps the sentinel color in some engines;
+    // accept the result unless the input was exactly the sentinel.
+    if (hex === '#000001' && v.toLowerCase() !== '#000001' && v.toLowerCase() !== 'black') {
+      // '#000001' also results from invalid input in some engines; verify
+      // with a second sentinel to be safe.
+      ctx.fillStyle = '#000002';
+      ctx.fillStyle = v;
+      ctx.fillRect(0, 0, 1, 1);
+      const d2 = ctx.getImageData(0, 0, 1, 1).data;
+      if (d2[0] === 0 && d2[1] === 0 && d2[2] === 2) {
+        return null;
+      }
+    }
+    return hex;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---- Form modes -------------------------------------------------------
+// State comment: 'unified' = one free-form textarea; 'split' = separate
+// entry / exit / do fields plus an "other lines" box. The stored code is
+// the same description lines either way; the switch only changes the form.
+// Transition label: 'split' = event / guard / action fields; 'single' =
+// one field holding the whole label text, written back verbatim.
+let commentMode = 'unified';
+let labelMode = 'split';
+let formState = null; // {kind, line, name, title, values}
+
+// Trim spaces/tabs only. Plain .trim() would also eat the line breaks
+// at the edges of a part (e.g. an action that starts with a break),
+// silently dropping them when the label is composed back together.
+function trimSpaces(s) {
+  return s.replace(/^[ \t]+/, '').replace(/[ \t]+$/, '');
+}
+
+function parseLabelJS(label) {
+  let rest = trimSpaces(label || '');
+  let action = '';
+  let guard = '';
+  const slash = rest.indexOf('/');
+  if (slash >= 0) {
+    action = trimSpaces(rest.slice(slash + 1));
+    rest = trimSpaces(rest.slice(0, slash));
+  }
+  const open = rest.indexOf('[');
+  const close = rest.lastIndexOf(']');
+  if (open >= 0 && close > open) {
+    guard = trimSpaces(rest.slice(open + 1, close));
+    rest = trimSpaces(rest.slice(0, open) + ' ' + rest.slice(close + 1));
+  }
+  return { event: rest, guard, action };
+}
+
+function composeLabelJS(p) {
+  const parts = [];
+  const event = trimSpaces(p.event || '');
+  const guard = trimSpaces(p.guard || '');
+  const action = trimSpaces(p.action || '');
+  if (event) {
+    parts.push(event);
+  }
+  if (guard) {
+    parts.push(`[${guard}]`);
+  }
+  let out = parts.join(' ');
+  if (action) {
+    out = out ? `${out} / ${action}` : `/ ${action}`;
+  }
+  return out;
+}
+
+function splitCommentJS(text) {
+  const out = { c_entry: [], c_exit: [], c_do: [], c_other: [] };
+  String(text || '')
+    .split('\n')
+    .forEach((line) => {
+      const m = line.match(/^(entry|exit|do)\s*\/\s?(.*)$/);
+      if (m) {
+        out['c_' + m[1]].push(m[2]);
+      } else {
+        out.c_other.push(line);
+      }
+    });
+  return {
+    c_entry: out.c_entry.join('\n'),
+    c_exit: out.c_exit.join('\n'),
+    c_do: out.c_do.join('\n'),
+    c_other: out.c_other.join('\n'),
+  };
+}
+
+function joinCommentJS(v) {
+  const lines = [];
+  const push = (prefix, text) => {
+    String(text || '')
+      .split('\n')
+      .forEach((l) => {
+        if (l.trim()) {
+          lines.push(prefix + l);
+        }
+      });
+  };
+  push('entry / ', v.c_entry);
+  push('exit / ', v.c_exit);
+  push('do / ', v.c_do);
+  String(v.c_other || '')
+    .split('\n')
+    .forEach((l) => lines.push(l));
+  while (lines.length && lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+  return lines.join('\n');
+}
+
+function defsFor(kind) {
+  if (kind === 'link') {
+    const head =
+      labelMode === 'single'
+        ? [
+            {
+              key: 'label',
+              label: s('Label (event [guard] / action in one field; line breaks allowed)'),
+              type: 'textarea',
+              rows: 3,
+            },
+          ]
+        : [
+            { key: 'event', label: s('Event (line breaks allowed)'), type: 'textarea', rows: 2 },
+            { key: 'guard', label: s('Guard (inside [ ]; line breaks allowed)'), type: 'textarea', rows: 2 },
+            { key: 'action', label: s('Action (after /; line breaks allowed)'), type: 'textarea', rows: 2 },
+          ];
+    return head.concat([
+      { key: 'color', label: s('Line color'), type: 'color' },
+      { key: 'lineStyle', label: s('Line style'), type: 'select', options: LINE_STYLE_OPTS },
+      { key: 'thickness', label: s('Line thickness (number; empty = default)') },
+    ]);
+  }
+  const mid =
+    commentMode === 'split'
+      ? [
+          { key: 'c_entry', label: 'entry', type: 'textarea', rows: 2 },
+          { key: 'c_exit', label: 'exit', type: 'textarea', rows: 2 },
+          { key: 'c_do', label: 'do', type: 'textarea', rows: 2 },
+          { key: 'c_other', label: s('Other lines (not entry/exit/do)'), type: 'textarea', rows: 3 },
+        ]
+      : [
+          {
+            key: 'comment',
+            label: s('Comment (free-form; each line is shown inside the state)'),
+            type: 'textarea',
+            rows: 4,
+          },
+        ];
+  return [{ key: 'name', label: s('Name (renaming replaces all occurrences)') }]
+    .concat(mid)
+    .concat([
+      { key: 'bg', label: s('Background color'), type: 'color' },
+      { key: 'lineColor', label: s('Border color'), type: 'color' },
+      { key: 'lineStyle', label: s('Border style'), type: 'select', options: LINE_STYLE_OPTS },
+    ]);
+}
+
+function collectFormValues() {
+  if (!formState) {
+    return {};
+  }
+  const values = { ...formState.values };
+  defsFor(formState.kind).forEach((def) => {
+    const el = document.getElementById('f-' + def.key);
+    if (el) {
+      values[def.key] = el.value;
+    }
+  });
+  return values;
+}
+
+function setMode(which, mode) {
+  if (!formState) {
+    return;
+  }
+  const values = collectFormValues();
+  if (which === 'label') {
+    if (mode === 'single') {
+      values.label = composeLabelJS(values);
+    } else {
+      Object.assign(values, parseLabelJS(values.label || ''));
+    }
+    labelMode = mode;
+    vscode.postMessage({ type: 'setPref', key: 'labelMode', value: mode });
+  } else {
+    if (mode === 'split') {
+      Object.assign(values, splitCommentJS(values.comment || ''));
+    } else {
+      values.comment = joinCommentJS(values);
+    }
+    commentMode = mode;
+    vscode.postMessage({ type: 'setPref', key: 'commentMode', value: mode });
+  }
+  formState.values = values;
+  buildForm();
+}
+
+function buildForm() {
+  const msg = formState;
+  selection = { kind: msg.kind, line: msg.line, name: msg.name || '' };
+  const defs = defsFor(msg.kind);
+  editorEl.innerHTML = '';
+  const title = document.createElement('div');
+  title.className = 'title';
+  title.textContent = msg.title || s('Edit attributes');
+  editorEl.appendChild(title);
+  // Mode switch row (label form / comment form).
+  const modeRow = document.createElement('div');
+  modeRow.className = 'tabs';
+  const modeLabel = document.createElement('span');
+  modeLabel.style.fontSize = '12px';
+  modeLabel.style.alignSelf = 'center';
+  const mkTab = (text, active, onclick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tab' + (active ? ' active' : '');
+    b.textContent = text;
+    b.addEventListener('click', onclick);
+    return b;
+  };
+  if (msg.kind === 'link') {
+    modeLabel.textContent = s('Label format:');
+    modeRow.appendChild(modeLabel);
+    modeRow.appendChild(
+      mkTab(s('Split'), labelMode === 'split', () => setMode('label', 'split'))
+    );
+    modeRow.appendChild(
+      mkTab(s('Combined'), labelMode === 'single', () => setMode('label', 'single'))
+    );
+    editorEl.appendChild(modeRow);
+  } else {
+    modeLabel.textContent = s('Comment format:');
+    modeRow.appendChild(modeLabel);
+    modeRow.appendChild(
+      mkTab(s('Combined'), commentMode === 'unified', () => setMode('comment', 'unified'))
+    );
+    modeRow.appendChild(
+      mkTab(s('Split'), commentMode === 'split', () => setMode('comment', 'split'))
+    );
+    editorEl.appendChild(modeRow);
+  }
+  defs.forEach((def) => {
+    const lab = document.createElement('label');
+    lab.textContent = def.label;
+    let input;
+    if (def.type === 'color') {
+      const wrap = document.createElement('div');
+      const row = document.createElement('div');
+      row.className = 'colorRow';
+      const swatch = document.createElement('button');
+      swatch.type = 'button';
+      swatch.className = 'swatch';
+      swatch.title = s('Click to pick a color');
+      input = document.createElement('input');
+      input.id = 'f-' + def.key;
+      input.type = 'text';
+      input.placeholder = s('red / #FF0000 (empty = not specified)');
+      input.value = (msg.values && msg.values[def.key]) || '';
+      // Popup with two tabs: typical patterns / free color picker.
+      const popup = document.createElement('div');
+      popup.className = 'colorPopup';
+      popup.style.display = 'none';
+      const tabs = document.createElement('div');
+      tabs.className = 'tabs';
+      const tabPresets = document.createElement('button');
+      tabPresets.type = 'button';
+      tabPresets.className = 'tab active';
+      tabPresets.textContent = s('Presets');
+      const tabCustom = document.createElement('button');
+      tabCustom.type = 'button';
+      tabCustom.className = 'tab';
+      tabCustom.textContent = s('Custom');
+      tabs.appendChild(tabPresets);
+      tabs.appendChild(tabCustom);
+      popup.appendChild(tabs);
+      const panePresets = document.createElement('div');
+      panePresets.className = 'presetGrid';
+      COLOR_PRESETS.forEach(([name, hex]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'preset' + (hex ? '' : ' preset-clear');
+        b.title = hex ? `${s(name)} ${hex}` : s('No color (clear the setting)');
+        if (hex) {
+          b.style.background = hex;
+        } else {
+          b.textContent = s('No color');
+        }
+        b.addEventListener('click', () => {
+          input.value = hex || '';
+          paint();
+          popup.style.display = 'none';
+        });
+        panePresets.appendChild(b);
+      });
+      popup.appendChild(panePresets);
+      // The custom-color tab is an action, not a pane: clicking it opens
+      // the OS color palette directly (no extra click on a picker area).
+      const picker = document.createElement('input');
+      picker.type = 'color';
+      picker.style.display = 'none';
+      picker.addEventListener('input', () => {
+        input.value = picker.value;
+        paint();
+      });
+      picker.addEventListener('change', () => {
+        popup.style.display = 'none';
+      });
+      wrap.appendChild(picker);
+      const paint = () => {
+        const hex = resolveColorHex(input.value);
+        swatch.style.background = hex || 'transparent';
+        if (hex) {
+          picker.value = hex;
+        }
+      };
+      tabCustom.addEventListener('click', () => {
+        paint();
+        picker.click();
+      });
+      swatch.addEventListener('click', () => {
+        const opening = popup.style.display === 'none';
+        editorEl.querySelectorAll('.colorPopup').forEach((p) => {
+          p.style.display = 'none';
+        });
+        if (opening) {
+          popup.style.display = 'block';
+        }
+      });
+      input.addEventListener('input', paint);
+      row.appendChild(swatch);
+      row.appendChild(input);
+      wrap.appendChild(row);
+      wrap.appendChild(popup);
+      lab.appendChild(wrap);
+      editorEl.appendChild(lab);
+      paint();
+      return;
+    }
+    if (def.type === 'select') {
+      input = document.createElement('select');
+      input.id = 'f-' + def.key;
+      (def.options || []).forEach(([value, text]) => {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = s(text);
+        input.appendChild(opt);
+      });
+      input.value = (msg.values && msg.values[def.key]) || '';
+    } else if (def.type === 'textarea') {
+      input = document.createElement('textarea');
+      input.id = 'f-' + def.key;
+      input.rows = def.rows || 4;
+      input.value = (msg.values && msg.values[def.key]) || '';
+    } else {
+      input = document.createElement('input');
+      input.id = 'f-' + def.key;
+      input.type = 'text';
+      input.value = (msg.values && msg.values[def.key]) || '';
+    }
+    lab.appendChild(input);
+    editorEl.appendChild(lab);
+  });
+  const buttons = document.createElement('div');
+  buttons.className = 'buttons';
+  const apply = document.createElement('button');
+  apply.className = 'primary';
+  apply.textContent = s('Apply');
+  const doApply = () => {
+    const values = collectFormValues();
+    if (formState.kind === 'link') {
+      ['event', 'guard', 'action', 'label'].forEach((k) => {
+        if (typeof values[k] === 'string') {
+          values[k] = values[k].replace(/\r?\n/g, '\\n');
+        }
+      });
+      if (labelMode === 'single') {
+        values.rawLabel = values.label || '';
+      }
+    }
+    if (formState.kind !== 'link' && commentMode === 'split') {
+      values.comment = joinCommentJS(values);
+    }
+    vscode.postMessage({
+      type: 'applyEdit',
+      kind: formState.kind,
+      line: formState.line,
+      name: formState.name,
+      values,
+    });
+    editorEl.style.display = 'none';
+  };
+  apply.addEventListener('click', doApply);
+  const cancel = document.createElement('button');
+  cancel.className = 'secondary';
+  cancel.textContent = s('Cancel');
+  cancel.addEventListener('click', () => {
+    editorEl.style.display = 'none';
+  });
+  buttons.appendChild(apply);
+  buttons.appendChild(cancel);
+  editorEl.appendChild(buttons);
+  editorEl.onkeydown = (ev) => {
+    if (ev.key === 'Enter' && !ev.isComposing && ev.target.tagName !== 'TEXTAREA') {
+      ev.preventDefault();
+      doApply();
+    } else if (ev.key === 'Escape') {
+      editorEl.style.display = 'none';
+    }
+  };
+  editorEl.style.display = 'block';
+}
+
+function showEditForm(msg) {
+  if (msg.strings) {
+    STR = msg.strings;
+  }
+  if (msg.prefs) {
+    commentMode = msg.prefs.commentMode || commentMode;
+    labelMode = msg.prefs.labelMode || labelMode;
+  }
+  const values = { ...(msg.fields || {}) };
+  if (msg.kind === 'link') {
+    ['event', 'guard', 'action'].forEach((k) => {
+      if (typeof values[k] === 'string') {
+        values[k] = values[k].replace(/\\n/g, '\n');
+      }
+    });
+  }
+  if (msg.kind === 'link' && labelMode === 'single' && values.label === undefined) {
+    values.label = composeLabelJS(values);
+  }
+  if (msg.kind !== 'link' && commentMode === 'split') {
+    Object.assign(values, splitCommentJS(values.comment || ''));
+  }
+  formState = {
+    kind: msg.kind,
+    line: msg.line,
+    name: msg.name || '',
+    title: msg.title || 'Edit attributes',
+    values,
+  };
+  buildForm();
+}
+
+window.addEventListener('message', (ev) => {
+  const msg = ev.data;
+  if (msg && msg.type === 'update') {
+    currentLabels = msg.labels || {};
+    currentStates = msg.states || {};
+    currentComments = msg.comments || {};
+    if (msg.prefs) {
+      commentMode = msg.prefs.commentMode || commentMode;
+      labelMode = msg.prefs.labelMode || labelMode;
+    }
+    if (msg.strings) {
+      STR = msg.strings;
+    }
+    currentFlags = msg.flagsData || null;
+    currentComposites = new Set(msg.composites || []);
+    currentCollapsed = new Set(msg.collapsed || []);
+    currentEdges = msg.edges || [];
+    currentCompositeChildren = msg.compositeChildren || {};
+    if (focusTarget || pathStart) {
+      vscode.postMessage({ type: 'focusActive', active: false });
+    }
+    focusTarget = null;
+    resetPath();
+    focusArcLine = null;
+    renderFocusPanel();
+    if (toggleFlagsBtn) {
+      toggleFlagsBtn.textContent = s('Flags');
+      toggleFlagsBtn.style.display = currentFlags ? '' : 'none';
+    }
+    renderFlagsPanel();
+    labelsVisible = msg.showLabels !== false;
+    commentsVisible = msg.showComments !== false;
+    void render(msg.text);
+  } else if (msg && msg.type === 'editForm') {
+    showEditForm(msg);
+  } else if (msg && msg.type === 'clearFocus') {
+    // Esc pressed while the editor had focus (extension command).
+    clearFocus();
+    vscode.postMessage({ type: 'focusActive', active: false });
+  }
+});
+
+vscode.postMessage({ type: 'ready' });

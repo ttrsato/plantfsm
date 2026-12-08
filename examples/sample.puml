@@ -1,0 +1,16 @@
+@startuml
+hide empty description
+Idle : entry / motor off
+[*] --> Idle : !rst_n
+Idle --> Running : start [power == on] / \nmotor()
+Running --> Running : adjust [temp > 120]
+Running --> Idle : stop
+
+state Running {
+  [*] --> Fast
+  Fast --> Slow : slow_down [load == high]
+  Slow --> Fast : speed_up
+}
+
+Idle --> [*] : shutdown
+@enduml

@@ -1,0 +1,503 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.activate = activate;
+exports.deactivate = deactivate;
+const vscode = require("vscode");
+const path = require("path");
+const labels_1 = require("./labels");
+const states_1 = require("./states");
+const yamlData_1 = require("./yamlData");
+const renderSource_1 = require("./renderSource");
+const edits_1 = require("./edits");
+const panels = new Map();
+const timers = new Map();
+const labelVisibility = new Map();
+const commentVisibility = new Map();
+const collapseState = new Map();
+const ensuring = new Set();
+let prefStore;
+const WEBVIEW_KEYS = [
+    'Hide transition labels',
+    'Show transition labels',
+    'Hide state comments',
+    'Show state comments',
+    'Rendering...',
+    'PlantUML engine failed to load: ',
+    'Render error: ',
+    '(previous diagram kept)',
+    'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click two states to trace the path between them. Alt+click a composite state to collapse or expand its sub-states.',
+    'Path',
+    'No path',
+    'Click the end state',
+    'Outgoing transitions',
+    'From',
+    'To',
+    'Condition',
+    'No outgoing transitions',
+    'Show usage',
+    'Click to expand',
+    'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.',
+    'Edit attributes',
+    'Label format:',
+    'Comment format:',
+    'Split',
+    'Combined',
+    'Event (line breaks allowed)',
+    'Guard (inside [ ]; line breaks allowed)',
+    'Action (after /; line breaks allowed)',
+    'Label (event [guard] / action in one field; line breaks allowed)',
+    'Other lines (not entry/exit/do)',
+    'Name (renaming replaces all occurrences)',
+    'Comment (free-form; each line is shown inside the state)',
+    'Line color',
+    'Background color',
+    'Border color',
+    'Line style',
+    'Border style',
+    'Line thickness (number; empty = default)',
+    'Not specified',
+    'Bold',
+    'Dashed',
+    'Dotted',
+    'Click to pick a color',
+    'red / #FF0000 (empty = not specified)',
+    'Presets',
+    'Custom',
+    'No color',
+    'No color (clear the setting)',
+    'Apply',
+    'Cancel',
+    'White',
+    'Light gray',
+    'Pink',
+    'Light orange',
+    'Light yellow',
+    'Light green',
+    'Light blue',
+    'Light purple',
+    'Red',
+    'Orange',
+    'Green',
+    'Blue',
+    'Purple',
+    'Gray',
+    'Black',
+    'Zoom in',
+    'Zoom out',
+    'Fit to screen',
+    'Flags',
+    'default',
+    'Insert',
+    'Delete',
+];
+function webviewStrings() {
+    const out = {};
+    for (const k of WEBVIEW_KEYS) {
+        out[k] = vscode.l10n.t(k);
+    }
+    return out;
+}
+function currentPrefs() {
+    return {
+        commentMode: prefStore?.get('commentMode', 'unified') ?? 'unified',
+        labelMode: prefStore?.get('labelMode', 'split') ?? 'split',
+    };
+}
+function activate(context) {
+    prefStore = context.globalState;
+    context.subscriptions.push(vscode.commands.registerCommand('stateDiagram.openPreview', () => {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor) {
+            void vscode.window.showInformationMessage(vscode.l10n.t('Open a .puml file first.'));
+            return;
+        }
+        openPreview(context, editor.document);
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand('stateDiagram.clearFocus', () => {
+        // Bound to Esc while the focus view is active (context
+        // plantfsm.focusActive), so the keypress reaches the
+        // extension even after a jump moved focus to the editor.
+        for (const p of panels.values()) {
+            if (p.active) {
+                void p.webview.postMessage({ type: 'clearFocus' });
+            }
+        }
+    }));
+    context.subscriptions.push(vscode.workspace.onDidChangeTextDocument((e) => {
+        const key = e.document.uri.toString();
+        if (!panels.has(key)) {
+            return;
+        }
+        const old = timers.get(key);
+        if (old) {
+            clearTimeout(old);
+        }
+        timers.set(key, setTimeout(() => sendUpdate(e.document), 300));
+    }));
+}
+function deactivate() {
+    for (const t of timers.values()) {
+        clearTimeout(t);
+    }
+}
+function openPreview(context, document) {
+    const key = document.uri.toString();
+    const existing = panels.get(key);
+    if (existing) {
+        existing.reveal(vscode.ViewColumn.Beside);
+        sendUpdate(document);
+        return;
+    }
+    const panel = vscode.window.createWebviewPanel('stateDiagramPreview', `PlantFSM: ${path.basename(document.fileName)}`, vscode.ViewColumn.Beside, {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'media')],
+    });
+    panels.set(key, panel);
+    panel.onDidDispose(() => {
+        panels.delete(key);
+        labelVisibility.delete(key);
+        commentVisibility.delete(key);
+        collapseState.delete(key);
+    });
+    void ensureHideEmptyDescription(document);
+    panel.webview.onDidReceiveMessage(async (msg) => {
+        if (msg.type === 'select' && typeof msg.line === 'number') {
+            const text = document.getText();
+            const lines = text.split(/\r\n|\r|\n/);
+            const kind = msg.kind || '';
+            if (kind.includes('link')) {
+                const label = (0, labels_1.extractLabels)(text)[msg.line] || '';
+                void panel.webview.postMessage({
+                    type: 'editForm',
+                    kind: 'link',
+                    line: msg.line,
+                    title: vscode.l10n.t('Transition (line {0})', msg.line + 1),
+                    prefs: currentPrefs(),
+                    strings: webviewStrings(),
+                    fields: {
+                        ...(0, edits_1.parseTransitionLabel)(label),
+                        ...(0, edits_1.parseArrowStyle)(lines[msg.line] || ''),
+                    },
+                });
+            }
+            else if (kind.includes('entity') || kind.includes('cluster')) {
+                const name = (0, edits_1.shortNameOf)(String(msg.name || ''));
+                const isCluster = kind.includes('cluster');
+                const decl = (0, edits_1.findStateDeclaration)(lines, name);
+                const style = decl >= 0
+                    ? (0, edits_1.parseStateStyle)(lines[decl])
+                    : { bg: '', lineColor: '', lineStyle: '' };
+                void panel.webview.postMessage({
+                    type: 'editForm',
+                    kind: isCluster ? 'cluster' : 'entity',
+                    line: msg.line,
+                    name,
+                    title: vscode.l10n.t('State {0} (line {1})', name, msg.line + 1),
+                    prefs: currentPrefs(),
+                    strings: webviewStrings(),
+                    fields: { name, comment: (0, edits_1.extractStateDescription)(lines, name), ...style },
+                });
+            }
+        }
+        else if (msg.type === 'applyEdit') {
+            await applyAttributeEdit(document, msg);
+        }
+        else if (msg.type === 'toggleCollapse') {
+            const set = collapseState.get(key) ?? new Set();
+            const name = String(msg.name || '');
+            if (set.has(name)) {
+                set.delete(name);
+            }
+            else {
+                set.add(name);
+            }
+            collapseState.set(key, set);
+            sendUpdate(document);
+        }
+        else if (msg.type === 'toggleLabels') {
+            labelVisibility.set(key, !(labelVisibility.get(key) ?? true));
+            sendUpdate(document);
+        }
+        else if (msg.type === 'setPref') {
+            if (prefStore && (msg.key === 'commentMode' || msg.key === 'labelMode')) {
+                void prefStore.update(msg.key, String(msg.value || ''));
+            }
+        }
+        else if (msg.type === 'setFlagValue') {
+            await applyRangeEdits(document, (0, yamlData_1.planFlagValueEdit)(document.getText(), String(msg.state || ''), String(msg.flag || ''), String(msg.value ?? '')));
+        }
+        else if (msg.type === 'setFlagDefault') {
+            await applyRangeEdits(document, (0, yamlData_1.planDefaultValueEdit)(document.getText(), String(msg.flag || ''), String(msg.value ?? '')));
+        }
+        else if (msg.type === 'deleteFlag') {
+            await applyRangeEdits(document, (0, yamlData_1.planDeleteFlag)(document.getText(), String(msg.flag || '')));
+        }
+        else if (msg.type === 'renameFlag') {
+            await applyRangeEdits(document, (0, yamlData_1.planRenameFlag)(document.getText(), String(msg.from || ''), String(msg.to || '')));
+        }
+        else if (msg.type === 'insertFlag') {
+            await applyRangeEdits(document, (0, yamlData_1.planInsertFlag)(document.getText(), msg.after ? String(msg.after) : null, String(msg.name || '')));
+        }
+        else if (msg.type === 'toggleComments') {
+            commentVisibility.set(key, !(commentVisibility.get(key) ?? true));
+            sendUpdate(document);
+        }
+        else if (msg.type === 'jump' && typeof msg.line === 'number') {
+            const doc = await vscode.workspace.openTextDocument(document.uri);
+            const editor = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+            const line = Math.max(0, Math.min(msg.line, doc.lineCount - 1));
+            const pos = new vscode.Position(line, 0);
+            editor.selection = new vscode.Selection(pos, pos);
+            editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+        }
+        else if (msg.type === 'focusActive') {
+            void vscode.commands.executeCommand('setContext', 'plantfsm.focusActive', !!msg.active);
+        }
+        else if (msg.type === 'ready') {
+            sendUpdate(document);
+        }
+    });
+    panel.webview.html = html(panel.webview, context);
+}
+// If the source has no `hide empty description`, insert it into the user's
+// own code right after @startuml (once, when the preview is opened).
+// It is a normal undoable edit; the file is not auto-saved.
+async function ensureHideEmptyDescription(document) {
+    const key = document.uri.toString();
+    if (ensuring.has(key)) {
+        return;
+    }
+    const afterLine = (0, renderSource_1.hideEmptyInsertionLine)(document.getText());
+    if (afterLine === null) {
+        return;
+    }
+    ensuring.add(key);
+    try {
+        const edit = new vscode.WorkspaceEdit();
+        const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+        edit.insert(document.uri, new vscode.Position(afterLine + 1, 0), `hide empty description${eol}`);
+        await vscode.workspace.applyEdit(edit);
+    }
+    finally {
+        ensuring.delete(key);
+    }
+}
+// Apply line-range edits planned against the @startyaml block. Sorted
+// bottom-up so earlier line numbers stay valid while editing.
+async function applyRangeEdits(document, edits) {
+    if (!edits.length) {
+        return;
+    }
+    const sorted = [...edits].sort((a, b) => b.startLine - a.startLine);
+    const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+    const we = new vscode.WorkspaceEdit();
+    for (const e of sorted) {
+        we.replace(document.uri, new vscode.Range(new vscode.Position(e.startLine, 0), new vscode.Position(e.endLine, 0)), e.newLines.map((l) => l + eol).join(''));
+    }
+    await vscode.workspace.applyEdit(we);
+}
+async function applyAttributeEdit(document, msg) {
+    const lines = document.getText().split(/\r\n|\r|\n/);
+    const line = msg.line;
+    const values = msg.values || {};
+    let ops = [];
+    if (msg.kind === 'link') {
+        if (line < 0 || line >= lines.length) {
+            return;
+        }
+        const arrowStyle = {
+            color: String(values.color || ''),
+            lineStyle: String(values.lineStyle || ''),
+            thickness: String(values.thickness || ''),
+        };
+        const newLine = typeof values.rawLabel === 'string'
+            ? (0, edits_1.rewriteTransitionLineRaw)(lines[line], values.rawLabel, arrowStyle)
+            : (0, edits_1.rewriteTransitionLine)(lines[line], values, arrowStyle);
+        ops = [{ kind: 'replace', line, text: newLine }];
+    }
+    else {
+        const oldName = (0, edits_1.shortNameOf)(String(msg.name || ''));
+        const newName = String(values.name || '').trim();
+        // Work on a virtually renamed copy so later planners see the new name.
+        const work = [...lines];
+        if (newName && newName !== oldName) {
+            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName)) {
+                void vscode.window.showWarningMessage(vscode.l10n.t('The state name "{0}" cannot be used (letters, digits and underscore only).', newName));
+                return;
+            }
+            ops = ops.concat((0, edits_1.planRenameEdits)(lines, oldName, newName));
+            for (const op of ops) {
+                if (op.kind === 'replace' && op.text !== undefined) {
+                    work[op.line] = op.text;
+                }
+            }
+        }
+        const effectiveName = newName || oldName;
+        let laterOps = [];
+        laterOps = laterOps.concat((0, edits_1.planStateDescriptionEdits)(work, effectiveName, line, String(values.comment || '')));
+        laterOps = laterOps.concat((0, edits_1.planStateStyleEdit)(work, effectiveName, line, {
+            bg: String(values.bg || ''),
+            lineColor: String(values.lineColor || ''),
+            lineStyle: String(values.lineStyle || ''),
+        }));
+        // Later planners win over the rename for any line both would replace.
+        const laterLines = new Set(laterOps.filter((o) => o.kind === 'replace').map((o) => o.line));
+        ops = ops.filter((o) => !(o.kind === 'replace' && laterLines.has(o.line)));
+        ops = ops.concat(laterOps);
+    }
+    if (!ops.length) {
+        return;
+    }
+    const edit = new vscode.WorkspaceEdit();
+    const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+    const inserts = new Map();
+    for (const op of ops) {
+        if (op.kind === 'replace' && op.text !== undefined) {
+            edit.replace(document.uri, document.lineAt(op.line).range, op.text);
+        }
+        else if (op.kind === 'delete') {
+            const range = op.line + 1 < document.lineCount
+                ? new vscode.Range(op.line, 0, op.line + 1, 0)
+                : document.lineAt(op.line).range;
+            edit.delete(document.uri, range);
+        }
+        else if (op.kind === 'insertAfter' && op.text) {
+            const arr = inserts.get(op.line) || [];
+            arr.push(op.text);
+            inserts.set(op.line, arr);
+        }
+        else if (op.kind === 'insertBefore' && op.text) {
+            edit.insert(document.uri, new vscode.Position(op.line, 0), op.text + eol);
+        }
+    }
+    for (const [afterLine, texts] of inserts) {
+        edit.insert(document.uri, new vscode.Position(afterLine + 1, 0), texts.join(eol) + eol);
+    }
+    await vscode.workspace.applyEdit(edit);
+}
+function sendUpdate(document) {
+    const key = document.uri.toString();
+    const panel = panels.get(key);
+    if (panel) {
+        const original = document.getText();
+        const showLabels = labelVisibility.get(key) ?? true;
+        const showComments = commentVisibility.get(key) ?? true;
+        const renderBase = (0, yamlData_1.blankYamlBlock)(original);
+        const yamlBlock = (0, yamlData_1.extractYamlBlock)(original);
+        const flagsData = yamlBlock ? (0, yamlData_1.parseFlagsData)(yamlBlock.body) : null;
+        const collapsed = collapseState.get(key) ?? new Set();
+        const displayBase = (0, renderSource_1.collapseComposites)(renderBase, collapsed);
+        const stateLines = (0, states_1.computeStateLines)(displayBase);
+        const docLines = displayBase.split(/\r\n|\r|\n/);
+        const comments = {};
+        for (const name of Object.keys(stateLines)) {
+            const c = (0, edits_1.extractStateDescription)(docLines, name);
+            if (c) {
+                comments[name] = c;
+            }
+        }
+        void panel.webview.postMessage({
+            type: 'update',
+            text: showComments ? displayBase : (0, states_1.stripDescriptionLines)(displayBase),
+            labels: (0, labels_1.extractLabels)(displayBase),
+            states: stateLines,
+            comments,
+            showLabels,
+            showComments,
+            prefs: currentPrefs(),
+            strings: webviewStrings(),
+            flagsData,
+            composites: (0, states_1.computeCompositeStates)(renderBase),
+            compositeChildren: (0, states_1.computeCompositeChildren)(renderBase),
+            edges: (0, states_1.computeEdges)(renderBase),
+            collapsed: [...collapsed],
+        });
+    }
+}
+function html(webview, context) {
+    const base = vscode.Uri.joinPath(context.extensionUri, 'media');
+    const vizUri = webview.asWebviewUri(vscode.Uri.joinPath(base, 'plantuml', 'viz-global.js'));
+    const plantumlUri = webview.asWebviewUri(vscode.Uri.joinPath(base, 'plantuml', 'plantuml.js'));
+    const previewUri = webview.asWebviewUri(vscode.Uri.joinPath(base, 'preview.js'));
+    const nonce = String(Date.now());
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${webview.cspSource} 'unsafe-inline' 'wasm-unsafe-eval'; worker-src ${webview.cspSource} blob:; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource} data:;">
+<style>
+  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); }
+  #status { font-family: var(--vscode-editor-font-family); font-size: 12px; opacity: 0.8; margin: 6px 2px; white-space: pre-wrap; }
+  #out { padding: 8px; }
+  #out svg { max-width: 100%; height: auto; background: #fff; }
+  #out g.entity, #out g.cluster, #out g.link, #out g.start_entity, #out g.end_entity { cursor: pointer; }
+  #out g.link:hover path:not(.hit), #out g.link:hover polygon { stroke: #e51400 !important; }
+  #out g.link:hover polygon { fill: #e51400 !important; }
+  #out g.link path.hit { stroke: rgba(0,0,0,0) !important; fill: none !important; }
+  #toolbar { margin: 6px 2px; }
+  #toolbar button { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; padding: 4px 10px; cursor: pointer; border-radius: 2px; margin-right: 6px; }
+  #toolbar button:hover { background: var(--vscode-button-hoverBackground); }
+  #toolbar button.active { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+  #flagsPanel { margin: 6px 2px; overflow-x: auto; }
+  #flagsPanel table { border-collapse: collapse; font-size: 12px; }
+  #flagsPanel th, #flagsPanel td { border: 1px solid var(--vscode-editorWidget-border, #454545); padding: 3px 8px; text-align: left; white-space: nowrap; }
+  #flagsPanel th { background: var(--vscode-editorWidget-background, #252526); }
+  #flagsPanel .err { color: var(--vscode-errorForeground, #f48771); }
+  #flagsPanel td.def { color: var(--vscode-descriptionForeground, #8b8b8b); }
+  #flagsPanel td.vhl { background: rgba(255, 170, 0, 0.28); }
+  #flagsPanel td.parentCell { background: rgba(128, 128, 128, 0.12); }
+  #focusPanel { position: sticky; top: 0; z-index: 5; background: var(--vscode-editor-background); border: 1px solid var(--vscode-editorWidget-border, #454545); border-radius: 4px; padding: 6px 8px; margin: 6px 2px; overflow-x: auto; }
+  #focusPanel .fpTitle { font-size: 12px; font-weight: bold; margin: 2px 0 4px; }
+  #focusPanel table { border-collapse: collapse; font-size: 12px; }
+  #focusPanel th, #focusPanel td { border: 1px solid var(--vscode-editorWidget-border, #454545); padding: 3px 8px; text-align: left; }
+  #focusPanel th { background: var(--vscode-editorWidget-background, #252526); }
+  #focusPanel td.cond { white-space: pre-line; }
+  #focusPanel tbody tr { cursor: pointer; }
+  #focusPanel tbody tr:hover { background: rgba(255, 170, 0, 0.14); }
+  #focusPanel tbody tr.sel { background: rgba(255, 170, 0, 0.28); }
+  #focusPanel .none { font-size: 12px; color: var(--vscode-descriptionForeground, #8b8b8b); }
+  #flagsPanel th.flagHead { cursor: pointer; }
+  #flagsPanel td.flagCell { cursor: text; }
+  #flagsPanel td.defCell { cursor: text; }
+  #flagsPanel tr.defRow th { color: var(--vscode-descriptionForeground, #8b8b8b); }
+  #flagsPanel input { background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #cccccc); border: 1px solid var(--vscode-focusBorder, #007fd4); font: inherit; padding: 1px 4px; width: 90px; }
+  #tooltip { position: fixed; display: none; pointer-events: none; background: var(--vscode-editorHoverWidget-background, #252526); color: var(--vscode-editorHoverWidget-foreground, #ccc); border: 1px solid var(--vscode-editorHoverWidget-border, #454545); padding: 4px 8px; border-radius: 3px; font-size: 12px; z-index: 10; max-width: 420px; white-space: pre-wrap; }
+  #editor { border: 1px solid var(--vscode-editorWidget-border, #454545); border-radius: 4px; padding: 8px 10px; margin: 6px 2px; }
+  #editor .title { font-weight: bold; margin-bottom: 6px; }
+  #editor label { display: block; font-size: 12px; opacity: 0.85; margin-top: 6px; }
+  #editor input, #editor select, #editor textarea { width: 100%; box-sizing: border-box; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, transparent); padding: 4px 6px; margin-top: 2px; font-family: inherit; }
+  #editor .buttons { margin-top: 10px; }
+  #editor .colorRow { display: flex; gap: 6px; align-items: stretch; margin-top: 2px; }
+  #editor .colorRow input[type="text"] { flex: 1; margin-top: 0; }
+  #editor button.swatch { width: 30px; min-height: 26px; border: 1px solid var(--vscode-input-border, #888); border-radius: 2px; cursor: pointer; padding: 0; margin: 0; }
+  #editor .colorPopup { border: 1px solid var(--vscode-editorWidget-border, #454545); border-radius: 4px; padding: 6px; margin-top: 4px; }
+  #editor .tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+  #editor .tabs .tab { background: transparent; color: var(--vscode-foreground); border: 1px solid var(--vscode-input-border, #888); padding: 3px 10px; margin: 0; }
+  #editor .tabs .tab.active { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+  #editor .presetGrid { display: flex; flex-wrap: wrap; gap: 4px; }
+  #editor input.bigPicker { width: 100%; height: 42px; padding: 0; margin: 0; border: 1px solid var(--vscode-input-border, #888); background: none; cursor: pointer; }
+  #editor button.preset { width: 18px; height: 18px; min-height: 0; border: 1px solid var(--vscode-input-border, #888); border-radius: 2px; cursor: pointer; padding: 0; margin: 0; }
+  #editor button.preset-clear { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); width: auto; padding: 0 8px; font-size: 11px; }
+  #editor .buttons { display: flex; gap: 8px; }
+  #editor .buttons button { padding: 6px 20px; font-size: 13px; }
+  #editor .buttons button.primary { font-weight: bold; }
+  #editor button { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; padding: 4px 12px; cursor: pointer; border-radius: 2px; margin-right: 6px; }
+  #editor button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+</style>
+</head>
+<body>
+<div id="toolbar"><button id="toggleLabels">Hide transition labels</button><button id="toggleComments">Hide state comments</button><span style="margin-left:12px"></span><button id="toggleFlags">Flags</button><button id="help">?</button></div>
+<div id="editor" style="display:none"></div>
+<div id="status">Loading PlantUML engine...</div>
+<div id="tooltip"></div>
+<div id="flagsPanel" style="display:none"></div>
+<div id="focusPanel" style="display:none"></div>
+<div id="out"></div>
+<script src="${vizUri}"></script>
+<script nonce="${nonce}">window.__plantumlModuleUrl = "${plantumlUri}";</script>
+<script type="module" src="${previewUri}"></script>
+</body>
+</html>`;
+}
+//# sourceMappingURL=extension.js.map

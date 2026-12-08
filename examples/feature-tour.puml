@@ -1,0 +1,98 @@
+' PlantFSM feature tour — a small DMA-style controller.
+'
+' Things to try in the preview:
+' - Alt+click the composite Active: collapse it — sub-states
+'   hide, outside transitions point at Active, a + badge shows.
+'   Alt+click again to expand.
+' - Ctrl+click a state (e.g. Fetch): focus view — the state,
+'   its neighbours and their transitions stay bright.
+' - Shift+click two states: path tracing.
+'     Setup -> Done has TWO shortest paths (via Drain and
+'     via Flush): Shift+click Done again to cycle.
+'     Off -> Idle has no path: Off is a dead end.
+' - Open the flags table (toolbar) and hover a cell:
+'   states sharing that value light up. Try burst_len = 4
+'   (Fetch and Store) or bus_master = 0 (the default group).
+'   The composite state Active has no flag values of its
+'   own — only its inner states do.
+' - Right-click a state or an arc to edit its attributes.
+' - Toggle the toolbar buttons to hide labels / comments,
+'   then hover to peek.
+@startuml
+hide empty description
+
+state Idle
+Idle: waiting for a transfer request
+
+state Setup
+Setup: latch src / dst / length
+
+state Active {
+  state Fetch
+  Fetch: read a burst from memory
+  state Execute
+  Execute: transform the data
+  state Store
+  Store: write the burst back
+  Fetch --> Execute : decoded
+  Execute --> Store : done
+  Store --> Fetch : more data
+}
+
+state Drain
+state Flush
+state Error
+state Done
+state Off
+
+[*] --> Idle
+Idle --> Setup : start [cfg_valid] / latch_cfg
+Idle --> Off : power_down
+Setup --> Active : cfg_done
+Setup --> Error : cfg_invalid
+Active --> Drain : stop_req
+Active --> Flush : flush_req
+Drain --> Flush : flush_req
+Drain --> Done : drained
+Flush --> Done : flushed
+Error --> Idle : reset
+Done --> Idle : ack
+@enduml
+
+@startyaml
+flags:
+  clk_en:
+    default: 0
+  bus_master:
+    default: 0
+    width: 1
+    desc: owns the bus while 1
+  burst_len:
+    default: 0
+    range:
+      min: 0
+      max: 8
+states:
+  Idle:
+    clk_en: 1
+  Setup:
+    clk_en: 1
+  Fetch:
+    clk_en: 1
+    bus_master: 1
+    burst_len: 4
+  Execute:
+    clk_en: 1
+  Store:
+    clk_en: 1
+    bus_master: 1
+    burst_len: 4
+  Drain:
+    clk_en: 1
+  Flush:
+    clk_en: 1
+  Error:
+    clk_en: 1
+  Done:
+    clk_en: 1
+@endyaml

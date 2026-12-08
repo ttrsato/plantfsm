@@ -1,0 +1,29 @@
+@startuml
+hide empty description
+Idle : entry / motor off
+[*] --> Idle : !rst_n
+Idle --> Running : start [power == on] / motor()
+Running --> Idle : stop
+
+state Running {
+  [*] --> Fast
+  Fast --> Slow : slow_down [load == high]
+  Slow --> Fast : speed_up
+}
+@enduml
+
+@startyaml
+flags:
+  motor:
+    default: 0
+  alarm:
+    default: 1
+states:
+  Idle:
+    alarm: 1
+  Fast:
+    motor: 1
+    alarm: "temp > 80"
+  Slow:
+    motor: 1
+@endyaml
