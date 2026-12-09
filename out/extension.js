@@ -45,6 +45,8 @@ const WEBVIEW_KEYS = [
     'No outgoing transitions',
     'Show usage',
     'Click to expand',
+    'Collapse sub-states',
+    'Expand sub-states',
     'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.',
     'Edit attributes',
     'Label format:',

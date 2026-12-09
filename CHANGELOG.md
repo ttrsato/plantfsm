@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.1
+
+- The state edit form now has a Collapse / Expand sub-states
+  button for composite states. This is the reliable route on
+  Linux, where window managers (Xfce, GNOME, …) grab Alt+click
+  for window moving so it never reaches the preview.
+
 ## 0.20.0
 
 - The `@startyaml` data sections are now locatable anywhere:

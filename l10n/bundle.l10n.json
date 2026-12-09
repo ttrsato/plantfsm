@@ -74,5 +74,7 @@
   "Condition": "Condition",
   "No outgoing transitions": "No outgoing transitions",
   "Show usage": "Show usage",
-  "Click to expand": "Click to expand"
+  "Click to expand": "Click to expand",
+  "Collapse sub-states": "Collapse sub-states",
+  "Expand sub-states": "Expand sub-states"
 }

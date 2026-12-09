@@ -2,7 +2,7 @@
   "name": "plantfsm",
   "displayName": "PlantFSM",
   "description": "PlantUML state diagram viewer/editor for VS Code: text-first FSM review with click-to-source navigation, hover flags and light editing.",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "icon": "icon.png",
   "publisher": "ttrsato-prototype",
   "license": "MIT",

@@ -74,5 +74,7 @@
   "Condition": "条件",
   "No outgoing transitions": "出ていく遷移はありません",
   "Show usage": "使い方を表示",
-  "Click to expand": "クリックで展開"
+  "Click to expand": "クリックで展開",
+  "Collapse sub-states": "サブステートを折り畳む",
+  "Expand sub-states": "サブステートを展開"
 }

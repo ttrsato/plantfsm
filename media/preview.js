@@ -23,6 +23,8 @@ const JA_FALLBACK = {
   'No outgoing transitions': '出ていく遷移はありません',
   'Show usage': '使い方を表示',
   'Click to expand': 'クリックで展開',
+  'Collapse sub-states': 'サブステートを折り畳む',
+  'Expand sub-states': 'サブステートを展開',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -2317,6 +2319,29 @@ function buildForm() {
     lab.appendChild(input);
     editorEl.appendChild(lab);
   });
+  // Composite states get a collapse / expand button: the reliable
+  // route on platforms where Alt+click never reaches the webview
+  // (Linux window managers grab it for window moving).
+  if (msg.kind !== 'link') {
+    const short = (msg.name || '').split('.').pop();
+    if (short && currentComposites.has(short)) {
+      const row = document.createElement('div');
+      row.className = 'buttons';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'secondary';
+      toggle.id = 'collapseToggle';
+      toggle.textContent = currentCollapsed.has(short)
+        ? s('Expand sub-states')
+        : s('Collapse sub-states');
+      toggle.addEventListener('click', () => {
+        vscode.postMessage({ type: 'toggleCollapse', name: short });
+        editorEl.style.display = 'none';
+      });
+      row.appendChild(toggle);
+      editorEl.appendChild(row);
+    }
+  }
   const buttons = document.createElement('div');
   buttons.className = 'buttons';
   const apply = document.createElement('button');
