@@ -101,6 +101,29 @@ states:
 @endyaml
 ```
 
+**Section location is configurable.** The two sections may be
+renamed and nested under other keys when the user's VSCode
+settings say so (`plantfsm.yaml.flagsSection` /
+`plantfsm.yaml.statesSection`, dot-separated key paths; the
+defaults are `flags` and `states` at the root). Example with both
+sections nested under `OUT`:
+
+```yaml
+@startyaml
+OUT:
+  SIGDEF:
+    motor:
+      default: 0
+  SIGS:
+    Idle:
+    Running:
+      motor: 1
+@endyaml
+```
+
+Unless the project is known to use custom paths, generate the
+default root layout above.
+
 ### 2.1 `flags:` — flag definitions
 
 Two forms are allowed.

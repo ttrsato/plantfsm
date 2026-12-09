@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.20.0
+
+- The `@startyaml` data sections are now locatable anywhere:
+  the settings `plantfsm.yaml.flagsSection` and
+  `plantfsm.yaml.statesSection` take dot-separated key paths
+  (defaults `flags` / `states`), so definitions and values may
+  be renamed or nested, e.g. `OUT.SIGDEF` and `OUT.SIGS`.
+  Parsing and every matrix write-back follow the configured
+  paths; a missing section is created at the configured path.
+- The package is renamed to `plantfsm`, so the VSIX file is
+  now `plantfsm-<version>.vsix`. The extension ID changes
+  accordingly: uninstall the old `state-diagram-editor`
+  extension before installing this one.
+
 ## 0.19.2 — Shorter, clickable collapse marker
 - The marker is now just "▸ sub-states" (no name list).
 - The marker itself is clickable: a plain click on it

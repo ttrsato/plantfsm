@@ -1,4 +1,6 @@
 {
- "stateDiagram.openPreview.title": "PlantFSM: Open Preview",
- "stateDiagram.clearFocus.title": "PlantFSM: Clear Focus"
+  "stateDiagram.openPreview.title": "PlantFSM: Open Preview",
+  "stateDiagram.clearFocus.title": "PlantFSM: Clear Focus",
+  "configuration.flagsSection": "Key path (dot-separated) of the flag-definitions section inside the `@startyaml` block. Default: `flags`. Example: `OUT.SIGDEF`.",
+  "configuration.statesSection": "Key path (dot-separated) of the per-state flag-values section inside the `@startyaml` block. Default: `states`. Example: `OUT.SIGS`."
 }

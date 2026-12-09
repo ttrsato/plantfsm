@@ -7,6 +7,15 @@ const path = require("path");
 const labels_1 = require("./labels");
 const states_1 = require("./states");
 const yamlData_1 = require("./yamlData");
+// The flags / states sections may live anywhere in the YAML block;
+// the key paths come from the plantfsm.yaml.* settings.
+function sectionPathsFor(document) {
+    const cfg = vscode.workspace.getConfiguration('plantfsm', document.uri);
+    return {
+        flags: (0, yamlData_1.parseSectionPath)(cfg.get('yaml.flagsSection'), yamlData_1.DEFAULT_SECTION_PATHS.flags),
+        states: (0, yamlData_1.parseSectionPath)(cfg.get('yaml.statesSection'), yamlData_1.DEFAULT_SECTION_PATHS.states),
+    };
+}
 const renderSource_1 = require("./renderSource");
 const edits_1 = require("./edits");
 const panels = new Map();
@@ -123,6 +132,16 @@ function activate(context) {
             }
         }
     }));
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
+        if (!e.affectsConfiguration('plantfsm')) {
+            return;
+        }
+        for (const doc of vscode.workspace.textDocuments) {
+            if (panels.has(doc.uri.toString())) {
+                sendUpdate(doc);
+            }
+        }
+    }));
     context.subscriptions.push(vscode.workspace.onDidChangeTextDocument((e) => {
         const key = e.document.uri.toString();
         if (!panels.has(key)) {
@@ -225,19 +244,19 @@ function openPreview(context, document) {
             }
         }
         else if (msg.type === 'setFlagValue') {
-            await applyRangeEdits(document, (0, yamlData_1.planFlagValueEdit)(document.getText(), String(msg.state || ''), String(msg.flag || ''), String(msg.value ?? '')));
+            await applyRangeEdits(document, (0, yamlData_1.planFlagValueEdit)(document.getText(), String(msg.state || ''), String(msg.flag || ''), String(msg.value ?? ''), sectionPathsFor(document)));
         }
         else if (msg.type === 'setFlagDefault') {
-            await applyRangeEdits(document, (0, yamlData_1.planDefaultValueEdit)(document.getText(), String(msg.flag || ''), String(msg.value ?? '')));
+            await applyRangeEdits(document, (0, yamlData_1.planDefaultValueEdit)(document.getText(), String(msg.flag || ''), String(msg.value ?? ''), sectionPathsFor(document)));
         }
         else if (msg.type === 'deleteFlag') {
-            await applyRangeEdits(document, (0, yamlData_1.planDeleteFlag)(document.getText(), String(msg.flag || '')));
+            await applyRangeEdits(document, (0, yamlData_1.planDeleteFlag)(document.getText(), String(msg.flag || ''), sectionPathsFor(document)));
         }
         else if (msg.type === 'renameFlag') {
-            await applyRangeEdits(document, (0, yamlData_1.planRenameFlag)(document.getText(), String(msg.from || ''), String(msg.to || '')));
+            await applyRangeEdits(document, (0, yamlData_1.planRenameFlag)(document.getText(), String(msg.from || ''), String(msg.to || ''), sectionPathsFor(document)));
         }
         else if (msg.type === 'insertFlag') {
-            await applyRangeEdits(document, (0, yamlData_1.planInsertFlag)(document.getText(), msg.after ? String(msg.after) : null, String(msg.name || '')));
+            await applyRangeEdits(document, (0, yamlData_1.planInsertFlag)(document.getText(), msg.after ? String(msg.after) : null, String(msg.name || ''), sectionPathsFor(document)));
         }
         else if (msg.type === 'toggleComments') {
             commentVisibility.set(key, !(commentVisibility.get(key) ?? true));
@@ -385,7 +404,7 @@ function sendUpdate(document) {
         const showComments = commentVisibility.get(key) ?? true;
         const renderBase = (0, yamlData_1.blankYamlBlock)(original);
         const yamlBlock = (0, yamlData_1.extractYamlBlock)(original);
-        const flagsData = yamlBlock ? (0, yamlData_1.parseFlagsData)(yamlBlock.body) : null;
+        const flagsData = yamlBlock ? (0, yamlData_1.parseFlagsData)(yamlBlock.body, sectionPathsFor(document)) : null;
         const collapsed = collapseState.get(key) ?? new Set();
         const displayBase = (0, renderSource_1.collapseComposites)(renderBase, collapsed);
         const stateLines = (0, states_1.computeStateLines)(displayBase);

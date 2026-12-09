@@ -18,6 +18,8 @@
 // Anything outside the subset yields a parse error string instead of
 // throwing; the diagram itself always renders.
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.DEFAULT_SECTION_PATHS = void 0;
+exports.parseSectionPath = parseSectionPath;
 exports.extractYamlBlock = extractYamlBlock;
 exports.blankYamlBlock = blankYamlBlock;
 exports.parseFlagsData = parseFlagsData;
@@ -26,6 +28,17 @@ exports.planRenameFlag = planRenameFlag;
 exports.planInsertFlag = planInsertFlag;
 exports.planDeleteFlag = planDeleteFlag;
 exports.planDefaultValueEdit = planDefaultValueEdit;
+exports.DEFAULT_SECTION_PATHS = {
+    flags: ['flags'],
+    states: ['states'],
+};
+function parseSectionPath(value, fallback) {
+    const parts = (value ?? '')
+        .split('.')
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0);
+    return parts.length ? parts : [...fallback];
+}
 function extractYamlBlock(text) {
     const lines = text.split(/\r\n|\r|\n/);
     let start = -1;
@@ -131,7 +144,7 @@ function parseSubset(body) {
     }
     return root;
 }
-function parseFlagsData(body) {
+function parseFlagsData(body, paths = exports.DEFAULT_SECTION_PATHS) {
     let root;
     try {
         root = parseSubset(body);
@@ -143,7 +156,17 @@ function parseFlagsData(body) {
         return { flags: [], flagAttrs: {}, defaults: {}, states: {}, error: 'root must be a mapping' };
     }
     const out = { flags: [], flagAttrs: {}, defaults: {}, states: {} };
-    const flagsNode = root['flags'];
+    const nav = (path) => {
+        let node = root;
+        for (const key of path) {
+            if (!node || typeof node !== 'object' || Array.isArray(node)) {
+                return undefined;
+            }
+            node = node[key];
+        }
+        return node;
+    };
+    const flagsNode = nav(paths.flags);
     if (Array.isArray(flagsNode)) {
         out.flags = flagsNode.map((v) => String(v));
     }
@@ -169,7 +192,7 @@ function parseFlagsData(body) {
             }
         }
     }
-    const statesNode = root['states'];
+    const statesNode = nav(paths.states);
     if (statesNode && typeof statesNode === 'object' && !Array.isArray(statesNode)) {
         for (const [state, vals] of Object.entries(statesNode)) {
             const rec = {};
@@ -189,7 +212,11 @@ function indentOf(line) {
     const m = line.match(/^\s*/);
     return m ? m[0] : '';
 }
-function analyzeYaml(lines) {
+// Locates the flags / states sections wherever the configured key
+// paths put them. A key-path stack is tracked by indentation, so
+// sections may sit at the root (flags:) or nested (OUT.SIGDEF:).
+// Item parsing inside a section is indent-relative, as before.
+function analyzeYaml(lines, paths = exports.DEFAULT_SECTION_PATHS) {
     const text = lines.join('\n');
     const block = extractYamlBlock(text);
     if (!block) {
@@ -198,14 +225,19 @@ function analyzeYaml(lines) {
     const st = {
         block,
         flagsKeyLine: -1,
+        flagsKeyIndent: '',
         flagsEndLine: -1,
         flagItems: [],
         statesKeyLine: -1,
+        statesKeyIndent: '',
         stateItems: [],
         stateIndent: '  ',
         entryIndent: '    ',
     };
+    const eqPath = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    const stack = [];
     let section = null;
+    let sectionIndent = -1;
     let curState = null;
     let curFlag = null;
     for (let i = block.startLine + 1; i < block.endLine; i++) {
@@ -215,31 +247,54 @@ function analyzeYaml(lines) {
             continue;
         }
         const indent = indentOf(raw);
-        if (indent.length === 0) {
+        const ind = indent.length;
+        while (stack.length && stack[stack.length - 1].indent >= ind) {
+            stack.pop();
+        }
+        if (section && ind <= sectionIndent) {
             if (section === 'flags' && st.flagsEndLine < 0) {
                 st.flagsEndLine = i;
             }
-            const m = trimmed.match(/^([^:]+):\s*(.*)$/);
-            section = m && m[1].trim() === 'flags' ? 'flags' : m && m[1].trim() === 'states' ? 'states' : null;
-            if (section === 'flags') {
-                st.flagsKeyLine = i;
-            }
-            else if (section === 'states') {
-                st.statesKeyLine = i;
-            }
+            section = null;
             curState = null;
             curFlag = null;
-            continue;
+        }
+        const li = trimmed.match(/^-\s+(.*)$/);
+        const km = li ? null : trimmed.match(/^([^:]+):\s*(.*)$/);
+        if (km && section === null) {
+            const key = parseScalar(km[1].trim());
+            const fullPath = [...stack.map((s) => s.key), key];
+            if (eqPath(fullPath, paths.flags)) {
+                section = 'flags';
+                sectionIndent = ind;
+                st.flagsKeyLine = i;
+                st.flagsKeyIndent = indent;
+            }
+            else if (eqPath(fullPath, paths.states)) {
+                section = 'states';
+                sectionIndent = ind;
+                st.statesKeyLine = i;
+                st.statesKeyIndent = indent;
+                st.stateIndent = indent + '  ';
+                st.entryIndent = indent + '    ';
+            }
+            if (section) {
+                if (km[2] === '') {
+                    stack.push({ indent: ind, key });
+                }
+                continue;
+            }
+        }
+        if (km && km[2] === '') {
+            stack.push({ indent: ind, key: parseScalar(km[1].trim()) });
         }
         if (section === 'flags') {
-            const li = trimmed.match(/^-\s+(.*)$/);
             if (li) {
                 curFlag = { name: parseScalar(li[1]), line: i, endLine: i + 1, indent };
                 st.flagItems.push(curFlag);
                 continue;
             }
-            const km = trimmed.match(/^([^:]+):\s*(.*)$/);
-            if (km && curFlag && indent.length > curFlag.indent.length) {
+            if (km && curFlag && ind > curFlag.indent.length) {
                 curFlag.endLine = i + 1; // child of the current map-form flag
                 continue;
             }
@@ -250,11 +305,10 @@ function analyzeYaml(lines) {
             continue;
         }
         if (section === 'states') {
-            const km = trimmed.match(/^([^:]+):\s*(.*)$/);
             if (!km) {
                 continue;
             }
-            if (!curState || indent.length <= curState.indent.length) {
+            if (!curState || ind <= curState.indent.length) {
                 curState = {
                     name: parseScalar(km[1]),
                     line: i,
@@ -281,15 +335,92 @@ function analyzeYaml(lines) {
     }
     return st;
 }
+// Finds a key path's parent (all but the last segment) as a block
+// opener line, for creating a missing section in the right place.
+// Returns where content may be inserted (the end of the parent
+// block) and the parent's indent, or null when the parent path
+// does not exist.
+function findPathParent(lines, block, parentPath) {
+    if (!parentPath.length) {
+        return { endLine: block.endLine, indent: '' };
+    }
+    const stack = [];
+    const eqPath = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    let found = null;
+    for (let i = block.startLine + 1; i < block.endLine; i++) {
+        const raw = lines[i];
+        const trimmed = raw.trim();
+        if (!trimmed || trimmed.startsWith('#')) {
+            continue;
+        }
+        const ind = indentOf(raw).length;
+        while (stack.length && stack[stack.length - 1].indent >= ind) {
+            stack.pop();
+        }
+        const km = trimmed.match(/^([^:]+):\s*(.*)$/);
+        if (km && km[2] === '') {
+            const key = parseScalar(km[1].trim());
+            const fullPath = [...stack.map((s) => s.key), key];
+            if (eqPath(fullPath, parentPath)) {
+                found = { indent: ind, line: i };
+            }
+            stack.push({ indent: ind, key });
+        }
+    }
+    if (!found) {
+        return null;
+    }
+    let endLine = block.endLine;
+    for (let i = found.line + 1; i < block.endLine; i++) {
+        const raw = lines[i];
+        if (!raw.trim() || raw.trim().startsWith('#')) {
+            continue;
+        }
+        if (indentOf(raw).length <= found.indent) {
+            endLine = i;
+            break;
+        }
+    }
+    return { endLine, indent: indentOf(lines[found.line]) };
+}
+// Builds the edit that creates a missing section (with any missing
+// ancestor keys) at the configured path. `content` receives the
+// item indent and returns the section's content lines.
+function planCreateSection(lines, st, path, content) {
+    const parentPath = path.slice(0, -1);
+    const key = path[path.length - 1];
+    const parent = findPathParent(lines, st.block, parentPath);
+    if (parent) {
+        const keyIndent = parent.indent + '  ';
+        return [
+            {
+                startLine: parent.endLine,
+                endLine: parent.endLine,
+                newLines: [`${keyIndent}${key}:`, ...content(keyIndent + '  ')],
+            },
+        ];
+    }
+    const chain = [];
+    for (let d = 0; d < path.length; d++) {
+        chain.push(`${'  '.repeat(d)}${path[d]}:`);
+    }
+    return [
+        {
+            startLine: st.block.endLine,
+            endLine: st.block.endLine,
+            newLines: [...chain, ...content('  '.repeat(path.length))],
+        },
+    ];
+}
 function validFlagName(name) {
     return !!name && !name.includes(':') && !name.startsWith('-') && !name.includes('\n');
 }
-function planFlagValueEdit(text, state, flag, value) {
+function planFlagValueEdit(text, state, flag, value, paths = exports.DEFAULT_SECTION_PATHS) {
     if (!state || !validFlagName(flag) || value.includes('\n')) {
         return [];
     }
     const lines = text.split(/\r\n|\r|\n/);
-    const st = analyzeYaml(lines);
+    const st = analyzeYaml(lines, paths);
     if (!st) {
         return [];
     }
@@ -298,13 +429,10 @@ function planFlagValueEdit(text, state, flag, value) {
         if (!v) {
             return [];
         }
-        return [
-            {
-                startLine: st.block.endLine,
-                endLine: st.block.endLine,
-                newLines: ['states:', `${st.stateIndent}${state}:`, `${st.entryIndent}${flag}: ${quoteValue(v)}`],
-            },
-        ];
+        return planCreateSection(lines, st, paths.states, (itemIndent) => [
+            `${itemIndent}${state}:`,
+            `${itemIndent}  ${flag}: ${quoteValue(v)}`,
+        ]);
     }
     const item = st.stateItems.find((s) => s.name === state);
     if (!item) {
@@ -393,47 +521,50 @@ function emitAttrLines(key, value, indent) {
 //     motor:
 //       default: 0
 //     alarm:
-function planFlagsSection(text, flags, defaults, flagAttrs = {}) {
+function planFlagsSection(text, flags, defaults, flagAttrs = {}, paths = exports.DEFAULT_SECTION_PATHS) {
     const lines = text.split(/\r\n|\r|\n/);
-    const st = analyzeYaml(lines);
+    const st = analyzeYaml(lines, paths);
     if (!st) {
         return [];
     }
-    const itemIndent = st.flagItems.length ? st.flagItems[0].indent : '  ';
-    const childIndent = itemIndent + '  ';
-    const newLines = [];
-    for (const f of flags) {
-        newLines.push(`${itemIndent}${f}:`);
-        if (defaults[f] !== undefined) {
-            newLines.push(`${childIndent}default: ${quoteValue(defaults[f])}`);
+    const build = (itemIndent) => {
+        const childIndent = itemIndent + '  ';
+        const out = [];
+        for (const f of flags) {
+            out.push(`${itemIndent}${f}:`);
+            if (defaults[f] !== undefined) {
+                out.push(`${childIndent}default: ${quoteValue(defaults[f])}`);
+            }
+            for (const [k, v] of flagAttrs[f] ?? []) {
+                out.push(...emitAttrLines(k, v, childIndent));
+            }
         }
-        for (const [k, v] of flagAttrs[f] ?? []) {
-            newLines.push(...emitAttrLines(k, v, childIndent));
-        }
-    }
+        return out;
+    };
     if (st.flagsKeyLine < 0) {
-        return [
-            {
-                startLine: st.block.endLine,
-                endLine: st.block.endLine,
-                newLines: ['flags:', ...newLines],
-            },
-        ];
+        return planCreateSection(lines, st, paths.flags, build);
     }
+    const itemIndent = st.flagItems.length
+        ? st.flagItems[0].indent
+        : st.flagsKeyIndent + '  ';
     return [
-        { startLine: st.flagsKeyLine + 1, endLine: st.flagsEndLine, newLines },
+        {
+            startLine: st.flagsKeyLine + 1,
+            endLine: st.flagsEndLine,
+            newLines: build(itemIndent),
+        },
     ];
 }
-function currentFlagsData(text) {
+function currentFlagsData(text, paths = exports.DEFAULT_SECTION_PATHS) {
     const block = extractYamlBlock(text);
-    return block ? parseFlagsData(block.body) : null;
+    return block ? parseFlagsData(block.body, paths) : null;
 }
-function planRenameFlag(text, from, to) {
+function planRenameFlag(text, from, to, paths = exports.DEFAULT_SECTION_PATHS) {
     const target = to.trim();
     if (!validFlagName(target) || target === from) {
         return [];
     }
-    const data = currentFlagsData(text);
+    const data = currentFlagsData(text, paths);
     if (!data || data.flags.includes(target) || !data.flags.includes(from)) {
         return [];
     }
@@ -446,9 +577,9 @@ function planRenameFlag(text, from, to) {
     for (const [k, v] of Object.entries(data.flagAttrs)) {
         flagAttrs[k === from ? target : k] = v;
     }
-    const edits = planFlagsSection(text, flags, defaults, flagAttrs);
+    const edits = planFlagsSection(text, flags, defaults, flagAttrs, paths);
     const lines = text.split(/\r\n|\r|\n/);
-    const st = analyzeYaml(lines);
+    const st = analyzeYaml(lines, paths);
     if (st) {
         for (const s of st.stateItems) {
             for (const e of s.entries) {
@@ -468,12 +599,12 @@ function planRenameFlag(text, from, to) {
 }
 // A newly inserted signal starts with default 0, so every state shows a
 // concrete value right away; per-state values override it in the matrix.
-function planInsertFlag(text, after, name) {
+function planInsertFlag(text, after, name, paths = exports.DEFAULT_SECTION_PATHS) {
     const target = name.trim();
     if (!validFlagName(target)) {
         return [];
     }
-    const data = currentFlagsData(text);
+    const data = currentFlagsData(text, paths);
     if (!data || data.flags.includes(target)) {
         return [];
     }
@@ -481,19 +612,19 @@ function planInsertFlag(text, after, name) {
     const idx = after ? flags.indexOf(after) : flags.length - 1;
     flags.splice(idx + 1, 0, target);
     const defaults = { ...data.defaults, [target]: '0' };
-    return planFlagsSection(text, flags, defaults, data.flagAttrs);
+    return planFlagsSection(text, flags, defaults, data.flagAttrs, paths);
 }
-function planDeleteFlag(text, flag) {
-    const data = currentFlagsData(text);
+function planDeleteFlag(text, flag, paths = exports.DEFAULT_SECTION_PATHS) {
+    const data = currentFlagsData(text, paths);
     if (!data || !data.flags.includes(flag)) {
         return [];
     }
     const flags = data.flags.filter((f) => f !== flag);
     const defaults = { ...data.defaults };
     delete defaults[flag];
-    const edits = planFlagsSection(text, flags, defaults, data.flagAttrs);
+    const edits = planFlagsSection(text, flags, defaults, data.flagAttrs, paths);
     const lines = text.split(/\r\n|\r|\n/);
-    const st = analyzeYaml(lines);
+    const st = analyzeYaml(lines, paths);
     if (st) {
         for (const s of st.stateItems) {
             for (const e of s.entries) {
@@ -505,11 +636,11 @@ function planDeleteFlag(text, flag) {
     }
     return edits;
 }
-function planDefaultValueEdit(text, flag, value) {
+function planDefaultValueEdit(text, flag, value, paths = exports.DEFAULT_SECTION_PATHS) {
     if (value.includes('\n')) {
         return [];
     }
-    const data = currentFlagsData(text);
+    const data = currentFlagsData(text, paths);
     if (!data || !data.flags.includes(flag)) {
         return [];
     }
@@ -521,6 +652,6 @@ function planDefaultValueEdit(text, flag, value) {
     else {
         delete defaults[flag];
     }
-    return planFlagsSection(text, data.flags, defaults, data.flagAttrs);
+    return planFlagsSection(text, data.flags, defaults, data.flagAttrs, paths);
 }
 //# sourceMappingURL=yamlData.js.map

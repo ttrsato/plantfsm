@@ -1,8 +1,8 @@
 {
-  "name": "state-diagram-editor",
+  "name": "plantfsm",
   "displayName": "PlantFSM",
   "description": "PlantUML state diagram viewer/editor for VS Code: text-first FSM review with click-to-source navigation, hover flags and light editing.",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "icon": "icon.png",
   "publisher": "ttrsato-prototype",
   "license": "MIT",
@@ -50,6 +50,21 @@
           "when": "resourceExtname == .puml || resourceExtname == .plantuml || resourceLangId == plantuml"
         }
       ]
+    },
+    "configuration": {
+      "title": "PlantFSM",
+      "properties": {
+        "plantfsm.yaml.flagsSection": {
+          "type": "string",
+          "default": "flags",
+          "markdownDescription": "%configuration.flagsSection%"
+        },
+        "plantfsm.yaml.statesSection": {
+          "type": "string",
+          "default": "states",
+          "markdownDescription": "%configuration.statesSection%"
+        }
+      }
     }
   },
   "scripts": {

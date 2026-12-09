@@ -45,7 +45,10 @@ shown as tooltips and an editable matrix.
   including defaults, flag renaming, insertion and deletion. Hovering
   a matrix cell spotlights every state that shares that cell's value
   (exact match, defaults included) and dims the rest — a view-only
-  aid, nothing is written to the file.
+  aid, nothing is written to the file. The two sections' names and
+  placement are configurable (settings `plantfsm.yaml.flagsSection`
+  / `plantfsm.yaml.statesSection`), e.g. nested as `OUT.SIGDEF` and
+  `OUT.SIGS` instead of the default root `flags` / `states`.
 - **Localized UI** — English / Japanese, following the VSCode display
   language.
 
@@ -54,7 +57,7 @@ specified in [FORMAT.md](FORMAT.md).
 
 ## Install (from VSIX)
 
-1. Download `state-diagram-editor-<version>.vsix` from the
+1. Download `plantfsm-<version>.vsix` from the
    [Releases](../../releases) page.
 2. In VSCode: Extensions panel → "…" menu → **Install from VSIX…**
 3. Open a `.puml` state diagram and run the command

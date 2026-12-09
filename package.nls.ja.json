@@ -1,4 +1,6 @@
 {
- "stateDiagram.openPreview.title": "PlantFSM: プレビューを開く",
- "stateDiagram.clearFocus.title": "PlantFSM: フォーカスを解除"
+  "stateDiagram.openPreview.title": "PlantFSM: プレビューを開く",
+  "stateDiagram.clearFocus.title": "PlantFSM: フォーカスを解除",
+  "configuration.flagsSection": "フラグ定義セクションの、`@startyaml` ブロック内でのキー パス（ドット区切り）。既定値: `flags`。例: `OUT.SIGDEF`。",
+  "configuration.statesSection": "ステートごとのフラグ値セクションの、`@startyaml` ブロック内でのキー パス（ドット区切り）。既定値: `states`。例: `OUT.SIGS`。"
 }
