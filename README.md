@@ -19,7 +19,9 @@ shown as tooltips and an editable matrix.
 - **Live preview** — renders offline in a Webview with the bundled
   @plantuml/core (no Java or Graphviz needed), updates as you type.
 - **Click to jump** — click a state or a transition arc to jump to the
-  corresponding source line.
+  corresponding source line. Conversely, placing the text-editor
+  cursor on a transition (or state-definition) line highlights the
+  corresponding arc (or state) in the preview.
 - **Review aids** — show/hide transition labels and state comments
   (hover to peek), trackpad pinch / Ctrl+wheel to zoom, `f`
   key to fit. Ctrl+click a state to focus on it: its neighbours
@@ -31,13 +33,28 @@ shown as tooltips and an editable matrix.
   (its sub-states hide and outside transitions re-point at the
   composite; its description area shows a clickable
   "▸ sub-states" marker); Alt+click again expands.
-  Shift+click an arc to hide it temporarily (view-only; the
-  source is untouched); Shift+click a state hides all its
-  incoming transitions, Ctrl+Shift+click all its outgoing
-  ones. A toolbar button restores everything hidden. The
-  flags matrix and the focus table live in a side pane with
-  its own scrolling (drag the divider to resize), so they
-  never cover the diagram.
+  Middle-button drag pans the diagram. Shift+click an arc to
+  hide it temporarily (view-only; the source is untouched, and
+  the diagram re-layouts as if the line were commented out);
+  Shift+click a state hides all its incoming transitions,
+  Ctrl+Shift+click all its outgoing ones. The eye icon in the
+  toolbar restores everything hidden. The flags matrix and
+  the focus table live in a separate pane with its own
+  scrolling (drag the divider to resize; the split icon,
+  shown only while a table is up, switches the pane between
+  the right side and the bottom), so they never cover the
+  diagram. The two tables are exclusive — showing one hides
+  the other — and neither can be selected while the attribute
+  edit form is open. The focus table can switch between the
+  state's outgoing (To) and incoming (From) transitions.
+- **Transition priority** — a label starting with `N. ` (a number)
+  or `OTHERS. ` ("otherwise") is read as a priority. The
+  transition edit form has a priority field (empty writes no
+  notation). The focus table's outgoing list is in priority
+  order; reordering it with the ▲▼ buttons (or selecting a row
+  and Shift+clicking another) renumbers the priorities
+  1, 2, 3… in the source, with OTHERS pinned last. The
+  incoming list has no reordering.
 - **Light editing** — right-click a state or transition to edit its
   label, comment, colours and line style in place.
 - **Flags (design data)** — a `@startyaml` block in the same `.puml`
@@ -70,8 +87,11 @@ specified in [FORMAT.md](FORMAT.md).
 
 - **Left-click** a state/arc: jump to its source line.
 - **Right-click**: edit attributes (label, comment, colours, styles).
-- **Toolbar**: toggle transition labels / state comments,
-  and the flags matrix.
+- **Toolbar** (icons; text is in the tooltips): tag = transition
+  labels, bubble = state comments, flag = flags matrix,
+  eye = restore hidden transitions. Help ("?") is at the far
+  right, with the split-direction icon just left of it while
+  a table is shown.
 - **Matrix**: click a cell to edit a value (written back to the
   `@startyaml` block), click a flag name to rename it, right-click a
   flag name to insert or delete a flag.
