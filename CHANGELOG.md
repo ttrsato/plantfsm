@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.2
+
+- Focus panel incoming (From) list: no priority reordering
+  (buttons and Shift+click swap removed there; rows keep
+  source order).
+
 ## 0.22.1
 
 - Split direction toggle in the toolbar (tables on the right

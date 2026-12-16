@@ -1128,11 +1128,13 @@ function renderFocusPanel() {
       : e.priority
         ? [0, Number(e.priority)]
         : [1, 0];
-  rows.sort((a, b) => {
-    const ra = rank(a);
-    const rb = rank(b);
-    return ra[0] - rb[0] || ra[1] - rb[1];
-  });
+  if (focusDir === 'out') {
+    rows.sort((a, b) => {
+      const ra = rank(a);
+      const rb = rank(b);
+      return ra[0] - rb[0] || ra[1] - rb[1];
+    });
+  }
   // The far-end column is always shown; the near-end column
   // appears when a row's actual endpoint is an inner state.
   const showFrom =
@@ -1176,7 +1178,7 @@ function renderFocusPanel() {
       ...(showFrom ? [s('From')] : []),
       ...(showTo ? [s('To')] : []),
       s('Condition'),
-      '',
+      ...(focusDir === 'out' ? [''] : []),
     ].forEach((h) => {
       const th = document.createElement('th');
       th.textContent = h;
@@ -1202,6 +1204,7 @@ function renderFocusPanel() {
       const label = currentLabels[e.line];
       tdCond.textContent = label ? label.replace(/\\n/g, '\n') : '–';
       tr.appendChild(tdCond);
+      if (focusDir === 'out') {
       const tdMove = document.createElement('td');
       tdMove.style.whiteSpace = 'nowrap';
       const mkMove = (txt, title, disabled, dir) => {
@@ -1241,6 +1244,7 @@ function renderFocusPanel() {
         1
       );
       tr.appendChild(tdMove);
+      }
       if (e.line === focusArcLine) {
         tr.className = 'sel';
       }
@@ -1248,6 +1252,7 @@ function renderFocusPanel() {
         // Shift+click swaps this row with the selected row and
         // renumbers the priorities in the new order.
         if (
+          focusDir === 'out' &&
           ev.shiftKey &&
           !renumberPending &&
           focusArcLine != null &&
