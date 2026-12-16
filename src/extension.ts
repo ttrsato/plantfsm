@@ -38,7 +38,7 @@ function sectionPathsFor(document: vscode.TextDocument): SectionPaths {
     ),
   };
 }
-import { hideEmptyInsertionLine, collapseComposites } from './renderSource';
+import { hideEmptyInsertionLine, collapseComposites, blankLines } from './renderSource';
 import {
   EditOp,
   extractStateDescription,
@@ -61,6 +61,7 @@ const timers = new Map<string, NodeJS.Timeout>();
 const labelVisibility = new Map<string, boolean>();
 const commentVisibility = new Map<string, boolean>();
 const collapseState = new Map<string, Set<string>>();
+const hiddenLinesState = new Map<string, Set<number>>();
 const ensuring = new Set<string>();
 let prefStore: vscode.Memento | undefined;
 
@@ -281,6 +282,7 @@ function openPreview(context: vscode.ExtensionContext, document: vscode.TextDocu
     labelVisibility.delete(key);
     commentVisibility.delete(key);
     collapseState.delete(key);
+    hiddenLinesState.delete(key);
   });
 
   void ensureHideEmptyDescription(document);
@@ -362,6 +364,12 @@ function openPreview(context: vscode.ExtensionContext, document: vscode.TextDocu
       }
       collapseState.set(key, set);
       sendUpdate(document);
+    } else if (msg.type === 'setHiddenLines' && Array.isArray(msg.lines)) {
+      hiddenLinesState.set(
+        key,
+        new Set(msg.lines.filter((n: any) => typeof n === 'number'))
+      );
+      sendUpdate(document);
     } else if (msg.type === 'toggleLabels') {
       labelVisibility.set(key, !(labelVisibility.get(key) ?? true));
       sendUpdate(document);
@@ -411,6 +419,8 @@ function openPreview(context: vscode.ExtensionContext, document: vscode.TextDocu
         !!msg.active
       );
     } else if (msg.type === 'ready') {
+      // A fresh webview starts with nothing hidden.
+      hiddenLinesState.delete(key);
       sendUpdate(document);
     }
   });
@@ -579,7 +589,11 @@ function sendUpdate(document: vscode.TextDocument) {
     const yamlBlock = extractYamlBlock(original);
     const flagsData = yamlBlock ? parseFlagsData(yamlBlock.body, sectionPathsFor(document)) : null;
     const collapsed = collapseState.get(key) ?? new Set<string>();
-    const displayBase = collapseComposites(renderBase, collapsed);
+    const hidden = hiddenLinesState.get(key) ?? new Set<number>();
+    const displayBase = blankLines(
+      collapseComposites(renderBase, collapsed),
+      hidden
+    );
     const stateLines = computeStateLines(displayBase);
     const docLines = displayBase.split(/\r\n|\r|\n/);
     const comments: Record<string, string> = {};

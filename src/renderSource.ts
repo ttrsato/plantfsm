@@ -175,3 +175,16 @@ export function hideEmptyInsertionLine(text: string): number | null {
   const idx = lines.findIndex((l) => /^\s*@startuml\b/.test(l));
   return idx >= 0 ? idx : null;
 }
+
+// Blank the given source lines in the render copy (line count
+// preserved): the diagram is laid out as if those transitions
+// were commented out, without touching the file.
+export function blankLines(text: string, lines: Set<number>): string {
+  if (!lines.size) {
+    return text;
+  }
+  return text
+    .split(/\r\n|\r|\n/)
+    .map((l, i) => (lines.has(i) ? '' : l))
+    .join('\n');
+}

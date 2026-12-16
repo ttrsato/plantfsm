@@ -73,7 +73,7 @@ let restoreHiddenBtn = null;
     restoreHiddenBtn.style.display = 'none';
     restoreHiddenBtn.addEventListener('click', () => {
       hiddenLines.clear();
-      applyHidden();
+      syncHidden();
     });
     toolbarEl.appendChild(restoreHiddenBtn);
   }
@@ -1149,19 +1149,25 @@ function clearFocus() {
 // ---- Temporarily hidden transitions --------------------------------------
 // Shift+click an arc hides it; Shift+click a state hides all its
 // outgoing transitions, Ctrl+Shift+click all its incoming ones.
-// View-only (the source is untouched); the toolbar restore button
-// brings everything back. Hidden lines survive re-renders.
+// The extension blanks those lines in the render copy, so the
+// diagram is laid out as if they were commented out — the source
+// file is untouched. The toolbar restore button brings
+// everything back.
 const hiddenLines = new Set();
-function applyHidden() {
-  outEl.querySelectorAll('g.link').forEach((l) => {
-    const line = Number(l.getAttribute('data-source-line'));
-    l.style.display = hiddenLines.has(line) ? 'none' : '';
-  });
+function updateRestoreBtn() {
   if (restoreHiddenBtn) {
     restoreHiddenBtn.style.display = hiddenLines.size ? '' : 'none';
     restoreHiddenBtn.textContent =
       s('Restore hidden transitions') + ' (' + hiddenLines.size + ')';
   }
+}
+function syncHidden() {
+  updateRestoreBtn();
+  if (focusTarget) {
+    // Keep the focus view across the re-render hiding triggers.
+    pendingRefocus = focusTarget;
+  }
+  vscode.postMessage({ type: 'setHiddenLines', lines: [...hiddenLines] });
 }
 function hideTransitionLines(lines) {
   let changed = false;
@@ -1172,7 +1178,7 @@ function hideTransitionLines(lines) {
     }
   });
   if (changed) {
-    applyHidden();
+    syncHidden();
   }
 }
 function hideStateTransitions(name, dir) {
@@ -1260,6 +1266,43 @@ if (helpBtn) {
     restoreStatusHint();
   });
 }
+
+// Middle-button drag pans the preview (instead of the browser's
+// autoscroll).
+let panDrag = null;
+document.addEventListener('mousedown', (ev) => {
+  if (ev.button !== 1) {
+    return;
+  }
+  ev.preventDefault();
+  panDrag = {
+    x: ev.clientX,
+    y: ev.clientY,
+    sx: window.scrollX,
+    sy: window.scrollY,
+  };
+  document.body.style.cursor = 'grabbing';
+});
+document.addEventListener('mousemove', (ev) => {
+  if (!panDrag) {
+    return;
+  }
+  window.scrollTo(
+    panDrag.sx - (ev.clientX - panDrag.x),
+    panDrag.sy - (ev.clientY - panDrag.y)
+  );
+});
+document.addEventListener('mouseup', (ev) => {
+  if (ev.button === 1 && panDrag) {
+    panDrag = null;
+    document.body.style.cursor = '';
+  }
+});
+document.addEventListener('auxclick', (ev) => {
+  if (ev.button === 1) {
+    ev.preventDefault();
+  }
+});
 
 // ---- Zoom -------------------------------------------------------------
 // 'fit' scales the whole diagram into the visible preview area;
@@ -1447,7 +1490,7 @@ async function render(text) {
       outEl.innerHTML = svg;
       wireInteractions();
       wireCollapseMarkers();
-      applyHidden();
+      updateRestoreBtn();
       paintEditorArc();
       if (pendingRefocus) {
         const name = pendingRefocus;

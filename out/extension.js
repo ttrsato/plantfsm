@@ -23,6 +23,7 @@ const timers = new Map();
 const labelVisibility = new Map();
 const commentVisibility = new Map();
 const collapseState = new Map();
+const hiddenLinesState = new Map();
 const ensuring = new Set();
 let prefStore;
 const WEBVIEW_KEYS = [
@@ -212,6 +213,7 @@ function openPreview(context, document) {
         labelVisibility.delete(key);
         commentVisibility.delete(key);
         collapseState.delete(key);
+        hiddenLinesState.delete(key);
     });
     void ensureHideEmptyDescription(document);
     panel.webview.onDidReceiveMessage(async (msg) => {
@@ -290,6 +292,10 @@ function openPreview(context, document) {
             collapseState.set(key, set);
             sendUpdate(document);
         }
+        else if (msg.type === 'setHiddenLines' && Array.isArray(msg.lines)) {
+            hiddenLinesState.set(key, new Set(msg.lines.filter((n) => typeof n === 'number')));
+            sendUpdate(document);
+        }
         else if (msg.type === 'toggleLabels') {
             labelVisibility.set(key, !(labelVisibility.get(key) ?? true));
             sendUpdate(document);
@@ -330,6 +336,8 @@ function openPreview(context, document) {
             void vscode.commands.executeCommand('setContext', 'plantfsm.focusActive', !!msg.active);
         }
         else if (msg.type === 'ready') {
+            // A fresh webview starts with nothing hidden.
+            hiddenLinesState.delete(key);
             sendUpdate(document);
         }
     });
@@ -467,7 +475,8 @@ function sendUpdate(document) {
         const yamlBlock = (0, yamlData_1.extractYamlBlock)(original);
         const flagsData = yamlBlock ? (0, yamlData_1.parseFlagsData)(yamlBlock.body, sectionPathsFor(document)) : null;
         const collapsed = collapseState.get(key) ?? new Set();
-        const displayBase = (0, renderSource_1.collapseComposites)(renderBase, collapsed);
+        const hidden = hiddenLinesState.get(key) ?? new Set();
+        const displayBase = (0, renderSource_1.blankLines)((0, renderSource_1.collapseComposites)(renderBase, collapsed), hidden);
         const stateLines = (0, states_1.computeStateLines)(displayBase);
         const docLines = displayBase.split(/\r\n|\r|\n/);
         const comments = {};

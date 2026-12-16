@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.1
+
+- Hidden transitions are now blanked in the render copy, so
+  the diagram is laid out as if they were commented out (the
+  source file is still untouched).
+- Middle-button drag pans the preview instead of autoscroll.
+
 ## 0.21.0
 
 - Path tracing (Shift+click two states) removed.

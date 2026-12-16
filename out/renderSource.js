@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.buildRenderSource = buildRenderSource;
 exports.collapseComposites = collapseComposites;
 exports.hideEmptyInsertionLine = hideEmptyInsertionLine;
+exports.blankLines = blankLines;
 const labels_1 = require("./labels");
 const states_1 = require("./states");
 // Builds the source actually sent to the renderer from the user's source.
@@ -159,5 +160,17 @@ function hideEmptyInsertionLine(text) {
     }
     const idx = lines.findIndex((l) => /^\s*@startuml\b/.test(l));
     return idx >= 0 ? idx : null;
+}
+// Blank the given source lines in the render copy (line count
+// preserved): the diagram is laid out as if those transitions
+// were commented out, without touching the file.
+function blankLines(text, lines) {
+    if (!lines.size) {
+        return text;
+    }
+    return text
+        .split(/\r\n|\r|\n/)
+        .map((l, i) => (lines.has(i) ? '' : l))
+        .join('\n');
 }
 //# sourceMappingURL=renderSource.js.map
