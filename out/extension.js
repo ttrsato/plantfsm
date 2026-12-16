@@ -540,11 +540,12 @@ function html(webview, context) {
   #out g.link:hover path:not(.hit), #out g.link:hover polygon { stroke: #e51400 !important; }
   #out g.link:hover polygon { fill: #e51400 !important; }
   #out g.link path.hit { stroke: rgba(0,0,0,0) !important; fill: none !important; }
-  #toolbar { margin: 6px 2px; }
-  #toolbar button { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; padding: 4px 10px; cursor: pointer; border-radius: 2px; margin-right: 6px; }
+  #toolbar { margin: 6px 2px; display: flex; align-items: center; gap: 6px; }
+  #toolbar button { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; padding: 4px 10px; cursor: pointer; border-radius: 2px; }
   #toolbar button:hover { background: var(--vscode-button-hoverBackground); }
   #toolbar button.active { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
   #toolbar button svg { width: 16px; height: 16px; vertical-align: -3px; }
+  #toolbar #help { margin-left: auto; }
   #flagsPanel { margin: 6px 2px; overflow-x: auto; }
   #flagsPanel table { border-collapse: collapse; font-size: 12px; }
   #flagsPanel th, #flagsPanel td { border: 1px solid var(--vscode-editorWidget-border, #454545); padding: 3px 8px; text-align: left; white-space: nowrap; }

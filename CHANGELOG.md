@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.5
+
+- Help button moved to the right end of the toolbar.
+
 ## 0.22.4
 
 - Toolbar buttons are icons now (tag = transition labels,

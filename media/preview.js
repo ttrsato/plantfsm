@@ -158,7 +158,9 @@ if (!focusPanelEl) {
   const style = document.createElement('style');
   style.textContent =
     '#out{user-select:none;-webkit-user-select:none}' +
-    '#toolbar button svg{width:16px;height:16px;vertical-align:-3px}';
+    '#toolbar button svg{width:16px;height:16px;vertical-align:-3px}' +
+    '#toolbar{display:flex;align-items:center;gap:6px}' +
+    '#toolbar #help{margin-left:auto}';
   document.head.appendChild(style);
 }
 
@@ -265,6 +267,10 @@ function applyLayoutDir() {
     });
     toolbarEl.appendChild(layoutToggleBtn);
   }
+}
+// Help sits at the right end, after every other toolbar button.
+if (helpBtn && helpBtn.parentElement) {
+  helpBtn.parentElement.appendChild(helpBtn);
 }
 if (splitterEl) {
   splitterEl.addEventListener('mousedown', (ev) => {
