@@ -27,6 +27,39 @@ export function parseTransitionLabel(label: string): TransitionParts {
   return { event: rest, guard, action };
 }
 
+// Transition priority convention: a label starting with "N. "
+// (N = a number) carries priority N; "OTHERS. " means "otherwise".
+// The priority is edited in its own form field and written back
+// as the label prefix; empty means no prefix. A dot not followed
+// by a space (e.g. "1.5V") is not a priority.
+export function parsePriority(label: string): { priority: string; rest: string } {
+  const m = (label || '').match(/^\s*(\d+|OTHERS)\.(?:\s+([\s\S]*))?$/);
+  if (!m) {
+    return { priority: '', rest: label || '' };
+  }
+  return { priority: m[1], rest: m[2] ?? '' };
+}
+
+export function normalizePriority(value: string): string {
+  const v = (value || '').trim();
+  if (/^\d+$/.test(v)) {
+    return v;
+  }
+  if (/^others$/i.test(v)) {
+    return 'OTHERS';
+  }
+  return '';
+}
+
+export function composeWithPriority(priority: string, label: string): string {
+  const p = normalizePriority(priority);
+  const l = (label || '').trim();
+  if (!p) {
+    return l;
+  }
+  return l ? `${p}. ${l}` : `${p}.`;
+}
+
 export function composeTransitionLabel(p: TransitionParts): string {
   const parts: string[] = [];
   if (p.event.trim()) {
@@ -68,10 +101,11 @@ export function rewriteTransitionLineRaw(
 export function rewriteTransitionLine(
   line: string,
   p: TransitionParts,
-  arrowStyle?: ArrowStyle
+  arrowStyle?: ArrowStyle,
+  priority?: string
 ): string {
   const withArrow = arrowStyle ? rewriteArrowStyle(line, arrowStyle) : line;
-  const label = composeTransitionLabel(p);
+  const label = composeWithPriority(priority ?? '', composeTransitionLabel(p));
   const colon = findLabelColon(withArrow);
   if (colon >= 0) {
     const head = withArrow.slice(0, colon).trimEnd();

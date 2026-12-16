@@ -63,6 +63,12 @@ Rules:
   comments for humans. Write anything; do not put structured data here.
 - Transition label format: `event [guard] / action`. Each part is
   optional. The whole label is free-form text.
+- Transition priority: a label may start with a priority prefix,
+  `N. ` where N is a number, or `OTHERS. ` meaning "otherwise"
+  (the else branch). Example: `Idle --> Running : 1. start [power == on]`
+  and `Idle --> Idle : OTHERS. wait`. The viewer edits the priority
+  in its own field; a label without the prefix has no priority.
+  A dot not followed by a space (e.g. `1.5V`) is not a priority.
 - To break a line inside a transition label, write the two characters
   `\n` (backslash + n) in the label. A real line break is not allowed:
   one transition must stay on one source line.

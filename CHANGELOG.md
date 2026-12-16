@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.4
+
+- Transition priority: a label starting with `N. ` (a number)
+  or `OTHERS. ` (otherwise) is treated as carrying a priority.
+  The transition edit form has a Priority field (empty allowed);
+  write-back is `: N. condition`, or no prefix when empty.
+
 ## 0.20.3
 
 - Editor cursor sync: moving the text cursor onto a transition

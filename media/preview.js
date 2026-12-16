@@ -25,6 +25,7 @@ const JA_FALLBACK = {
   'Click to expand': 'クリックで展開',
   'Collapse sub-states': 'サブステートを折り畳む',
   'Expand sub-states': 'サブステートを展開',
+  'Priority (number or OTHERS; empty = none)': '優先順位（数値または OTHERS、空欄＝なし）',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -2175,7 +2176,11 @@ function joinCommentJS(v) {
 
 function defsFor(kind) {
   if (kind === 'link') {
-    const head =
+    const priorityDef = {
+      key: 'priority',
+      label: s('Priority (number or OTHERS; empty = none)'),
+    };
+    const head = [priorityDef].concat(
       labelMode === 'single'
         ? [
             {
@@ -2189,7 +2194,8 @@ function defsFor(kind) {
             { key: 'event', label: s('Event (line breaks allowed)'), type: 'textarea', rows: 2 },
             { key: 'guard', label: s('Guard (inside [ ]; line breaks allowed)'), type: 'textarea', rows: 2 },
             { key: 'action', label: s('Action (after /; line breaks allowed)'), type: 'textarea', rows: 2 },
-          ];
+          ]
+    );
     return head.concat([
       { key: 'color', label: s('Line color'), type: 'color' },
       { key: 'lineStyle', label: s('Line style'), type: 'select', options: LINE_STYLE_OPTS },

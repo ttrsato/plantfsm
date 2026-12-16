@@ -5,6 +5,9 @@
 //   Idle : entry / motor off
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseTransitionLabel = parseTransitionLabel;
+exports.parsePriority = parsePriority;
+exports.normalizePriority = normalizePriority;
+exports.composeWithPriority = composeWithPriority;
 exports.composeTransitionLabel = composeTransitionLabel;
 exports.rewriteTransitionLineRaw = rewriteTransitionLineRaw;
 exports.rewriteTransitionLine = rewriteTransitionLine;
@@ -35,6 +38,36 @@ function parseTransitionLabel(label) {
         rest = (rest.slice(0, open) + ' ' + rest.slice(close + 1)).trim();
     }
     return { event: rest, guard, action };
+}
+// Transition priority convention: a label starting with "N. "
+// (N = a number) carries priority N; "OTHERS. " means "otherwise".
+// The priority is edited in its own form field and written back
+// as the label prefix; empty means no prefix. A dot not followed
+// by a space (e.g. "1.5V") is not a priority.
+function parsePriority(label) {
+    const m = (label || '').match(/^\s*(\d+|OTHERS)\.(?:\s+([\s\S]*))?$/);
+    if (!m) {
+        return { priority: '', rest: label || '' };
+    }
+    return { priority: m[1], rest: m[2] ?? '' };
+}
+function normalizePriority(value) {
+    const v = (value || '').trim();
+    if (/^\d+$/.test(v)) {
+        return v;
+    }
+    if (/^others$/i.test(v)) {
+        return 'OTHERS';
+    }
+    return '';
+}
+function composeWithPriority(priority, label) {
+    const p = normalizePriority(priority);
+    const l = (label || '').trim();
+    if (!p) {
+        return l;
+    }
+    return l ? `${p}. ${l}` : `${p}.`;
 }
 function composeTransitionLabel(p) {
     const parts = [];
@@ -67,9 +100,9 @@ function rewriteTransitionLineRaw(line, rawLabel, arrowStyle) {
     }
     return label ? `${withArrow.trimEnd()} : ${label}` : withArrow;
 }
-function rewriteTransitionLine(line, p, arrowStyle) {
+function rewriteTransitionLine(line, p, arrowStyle, priority) {
     const withArrow = arrowStyle ? rewriteArrowStyle(line, arrowStyle) : line;
-    const label = composeTransitionLabel(p);
+    const label = composeWithPriority(priority ?? '', composeTransitionLabel(p));
     const colon = findLabelColon(withArrow);
     if (colon >= 0) {
         const head = withArrow.slice(0, colon).trimEnd();

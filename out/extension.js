@@ -47,6 +47,7 @@ const WEBVIEW_KEYS = [
     'Click to expand',
     'Collapse sub-states',
     'Expand sub-states',
+    'Priority (number or OTHERS; empty = none)',
     'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.',
     'Edit attributes',
     'Label format:',
@@ -220,6 +221,7 @@ function openPreview(context, document) {
             const kind = msg.kind || '';
             if (kind.includes('link')) {
                 const label = (0, labels_1.extractLabels)(text)[msg.line] || '';
+                const { priority, rest } = (0, edits_1.parsePriority)(label);
                 void panel.webview.postMessage({
                     type: 'editForm',
                     kind: 'link',
@@ -228,7 +230,9 @@ function openPreview(context, document) {
                     prefs: currentPrefs(),
                     strings: webviewStrings(),
                     fields: {
-                        ...(0, edits_1.parseTransitionLabel)(label),
+                        priority,
+                        label: rest,
+                        ...(0, edits_1.parseTransitionLabel)(rest),
                         ...(0, edits_1.parseArrowStyle)(lines[msg.line] || ''),
                     },
                 });
@@ -363,9 +367,14 @@ async function applyAttributeEdit(document, msg) {
             lineStyle: String(values.lineStyle || ''),
             thickness: String(values.thickness || ''),
         };
+        // A form without the priority field (stale webview) must not
+        // drop an existing priority: fall back to the current line's.
+        const priority = values.priority !== undefined
+            ? String(values.priority)
+            : (0, edits_1.parsePriority)((0, labels_1.extractLabels)(document.getText())[line] || '').priority;
         const newLine = typeof values.rawLabel === 'string'
-            ? (0, edits_1.rewriteTransitionLineRaw)(lines[line], values.rawLabel, arrowStyle)
-            : (0, edits_1.rewriteTransitionLine)(lines[line], values, arrowStyle);
+            ? (0, edits_1.rewriteTransitionLineRaw)(lines[line], (0, edits_1.composeWithPriority)(priority, values.rawLabel), arrowStyle)
+            : (0, edits_1.rewriteTransitionLine)(lines[line], values, arrowStyle, priority);
         ops = [{ kind: 'replace', line, text: newLine }];
     }
     else {

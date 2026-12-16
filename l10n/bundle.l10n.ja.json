@@ -76,5 +76,6 @@
   "Show usage": "使い方を表示",
   "Click to expand": "クリックで展開",
   "Collapse sub-states": "サブステートを折り畳む",
-  "Expand sub-states": "サブステートを展開"
+  "Expand sub-states": "サブステートを展開",
+  "Priority (number or OTHERS; empty = none)": "優先順位（数値または OTHERS、空欄＝なし）"
 }

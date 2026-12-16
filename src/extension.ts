@@ -43,7 +43,9 @@ import {
   EditOp,
   extractStateDescription,
   findStateDeclaration,
+  composeWithPriority,
   parseArrowStyle,
+  parsePriority,
   parseStateStyle,
   parseTransitionLabel,
   planRenameEdits,
@@ -84,6 +86,7 @@ const WEBVIEW_KEYS = [
   'Click to expand',
   'Collapse sub-states',
   'Expand sub-states',
+  'Priority (number or OTHERS; empty = none)',
   'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.',
   'Edit attributes',
   'Label format:',
@@ -289,6 +292,7 @@ function openPreview(context: vscode.ExtensionContext, document: vscode.TextDocu
       const kind: string = msg.kind || '';
       if (kind.includes('link')) {
         const label = extractLabels(text)[msg.line] || '';
+        const { priority, rest } = parsePriority(label);
         void panel.webview.postMessage({
           type: 'editForm',
           kind: 'link',
@@ -297,7 +301,9 @@ function openPreview(context: vscode.ExtensionContext, document: vscode.TextDocu
           prefs: currentPrefs(),
           strings: webviewStrings(),
           fields: {
-            ...parseTransitionLabel(label),
+            priority,
+            label: rest,
+            ...parseTransitionLabel(rest),
             ...parseArrowStyle(lines[msg.line] || ''),
           },
         });
@@ -444,10 +450,20 @@ async function applyAttributeEdit(document: vscode.TextDocument, msg: any) {
       lineStyle: String(values.lineStyle || ''),
       thickness: String(values.thickness || ''),
     };
+    // A form without the priority field (stale webview) must not
+    // drop an existing priority: fall back to the current line's.
+    const priority =
+      values.priority !== undefined
+        ? String(values.priority)
+        : parsePriority(extractLabels(document.getText())[line] || '').priority;
     const newLine =
       typeof values.rawLabel === 'string'
-        ? rewriteTransitionLineRaw(lines[line], values.rawLabel, arrowStyle)
-        : rewriteTransitionLine(lines[line], values, arrowStyle);
+        ? rewriteTransitionLineRaw(
+            lines[line],
+            composeWithPriority(priority, values.rawLabel),
+            arrowStyle
+          )
+        : rewriteTransitionLine(lines[line], values, arrowStyle, priority);
     ops = [{ kind: 'replace', line, text: newLine }];
   } else {
     const oldName = shortNameOf(String(msg.name || ''));
