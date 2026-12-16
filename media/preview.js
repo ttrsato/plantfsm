@@ -26,6 +26,12 @@ const JA_FALLBACK = {
   'Move up (renumber priorities)': '上へ（優先順位を振り直す）',
   'Move down (renumber priorities)': '下へ（優先順位を振り直す）',
   'Restore hidden transitions': '隠した遷移を戻す',
+  'Incoming transitions': '入ってくる遷移',
+  'No incoming transitions': '入ってくる遷移はありません',
+  'Show incoming': '入力側を表示',
+  'Show outgoing': '出力側を表示',
+  'Split: side': '分割: 左右',
+  'Split: bottom': '分割: 上下',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -103,6 +109,13 @@ if (!focusPanelEl) {
   outEl.parentNode.insertBefore(focusPanelEl, outEl);
 }
 
+// Diagram text is not selectable (clicks are for navigation).
+{
+  const style = document.createElement('style');
+  style.textContent = '#out{user-select:none;-webkit-user-select:none}';
+  document.head.appendChild(style);
+}
+
 // ---- Split layout ----------------------------------------------------------
 // The diagram and the tables (flags matrix / focus panel) live in
 // separate panes with independent scrolling, so a big table never
@@ -162,17 +175,69 @@ function updateSidePane() {
     applyZoom();
   }
 }
+// Split direction: 'row' = tables on the right, 'column' =
+// tables below. Persisted as a preference.
+let layoutDir = 'row';
+let sideW = 380;
+let sideH = 300;
+let layoutToggleBtn = null;
+function applyLayoutDir() {
+  const layoutEl = document.getElementById('layout');
+  if (!layoutEl || !sidePaneEl) {
+    return;
+  }
+  const col = layoutDir === 'column';
+  layoutEl.style.flexDirection = col ? 'column' : 'row';
+  if (splitterEl) {
+    splitterEl.style.width = col ? 'auto' : '5px';
+    splitterEl.style.height = col ? '5px' : 'auto';
+    splitterEl.style.cursor = col ? 'row-resize' : 'col-resize';
+  }
+  sidePaneEl.style.width = col ? 'auto' : sideW + 'px';
+  sidePaneEl.style.height = col ? sideH + 'px' : 'auto';
+  if (layoutToggleBtn) {
+    layoutToggleBtn.textContent = s(col ? 'Split: bottom' : 'Split: side');
+  }
+  if (zoomMode === 'fit') {
+    applyZoom();
+  }
+}
+{
+  const toolbarEl = document.getElementById('toolbar');
+  if (toolbarEl) {
+    layoutToggleBtn = document.createElement('button');
+    layoutToggleBtn.id = 'layoutToggle';
+    layoutToggleBtn.textContent = s('Split: side');
+    layoutToggleBtn.addEventListener('click', () => {
+      layoutDir = layoutDir === 'column' ? 'row' : 'column';
+      applyLayoutDir();
+      vscode.postMessage({ type: 'setPref', key: 'layoutDir', value: layoutDir });
+    });
+    toolbarEl.appendChild(layoutToggleBtn);
+  }
+}
 if (splitterEl) {
   splitterEl.addEventListener('mousedown', (ev) => {
     ev.preventDefault();
-    const startX = ev.clientX;
-    const startW = sidePaneEl.getBoundingClientRect().width;
+    const col = layoutDir === 'column';
+    const start = col ? ev.clientY : ev.clientX;
+    const startSize = col
+      ? sidePaneEl.getBoundingClientRect().height
+      : sidePaneEl.getBoundingClientRect().width;
     const move = (e2) => {
-      const w = Math.min(
-        Math.max(200, window.innerWidth - 200),
-        Math.max(180, startW - (e2.clientX - startX))
+      const delta = (col ? e2.clientY : e2.clientX) - start;
+      const limit = col ? window.innerHeight : window.innerWidth;
+      const size = Math.min(
+        Math.max(200, limit - 200),
+        Math.max(140, startSize - delta)
       );
-      sidePaneEl.style.width = w + 'px';
+      if (col) {
+        sideH = size;
+        sidePaneEl.style.height = size + 'px';
+      } else {
+        sideW = size;
+        sidePaneEl.style.width = size + 'px';
+      }
       if (zoomMode === 'fit') {
         applyZoom();
       }
@@ -1015,6 +1080,10 @@ function postRenumber(ordered) {
   renderFocusPanel();
 }
 
+// Focus panel direction: 'out' lists transitions leaving the
+// focused state, 'in' those entering it. The header button
+// toggles; the choice sticks while the panel is used.
+let focusDir = 'out';
 function renderFocusPanel() {
   if (!focusPanelEl) {
     return;
@@ -1033,12 +1102,21 @@ function renderFocusPanel() {
       if (!e.from || !e.to) {
         return false;
       }
-      if (e.from === focusTarget) {
+      if (focusDir === 'out') {
+        if (e.from === focusTarget) {
+          return true;
+        }
+        // An inner state's transition that leaves the composite.
+        return (
+          inner.has(e.from) && e.to !== focusTarget && !inner.has(e.to)
+        );
+      }
+      if (e.to === focusTarget) {
         return true;
       }
-      // An inner state's transition that leaves the composite.
+      // An outside transition that enters an inner state.
       return (
-        inner.has(e.from) && e.to !== focusTarget && !inner.has(e.to)
+        inner.has(e.to) && e.from !== focusTarget && !inner.has(e.from)
       );
     })
     .map((e) => ({ ...e, priority: priorityOf(currentLabels[e.line]) }));
@@ -1055,26 +1133,51 @@ function renderFocusPanel() {
     const rb = rank(b);
     return ra[0] - rb[0] || ra[1] - rb[1];
   });
-  const showFrom = rows.some((e) => e.from !== focusTarget);
+  // The far-end column is always shown; the near-end column
+  // appears when a row's actual endpoint is an inner state.
+  const showFrom =
+    focusDir === 'in' || rows.some((e) => e.from !== focusTarget);
+  const showTo =
+    focusDir === 'out' || rows.some((e) => e.to !== focusTarget);
   const disp = (n) => (n === '.start.' || n === '.end.' ? '[*]' : n);
   focusPanelEl.textContent = '';
   const title = document.createElement('div');
   title.className = 'fpTitle';
-  title.textContent = focusTarget + ': ' + s('Outgoing transitions');
+  title.textContent =
+    focusTarget +
+    ': ' +
+    s(focusDir === 'out' ? 'Outgoing transitions' : 'Incoming transitions');
+  const dirBtn = document.createElement('button');
+  dirBtn.textContent = s(focusDir === 'out' ? 'Show incoming' : 'Show outgoing');
+  dirBtn.style.cssText =
+    'margin-left:10px;padding:1px 8px;font-size:11px;cursor:pointer;' +
+    'background:transparent;color:inherit;' +
+    'border:1px solid var(--vscode-panel-border,#888);border-radius:3px;';
+  dirBtn.addEventListener('click', () => {
+    focusDir = focusDir === 'out' ? 'in' : 'out';
+    renderFocusPanel();
+  });
+  title.appendChild(dirBtn);
   focusPanelEl.appendChild(title);
   if (!rows.length) {
     const none = document.createElement('div');
     none.className = 'none';
-    none.textContent = s('No outgoing transitions');
+    none.textContent = s(
+      focusDir === 'out'
+        ? 'No outgoing transitions'
+        : 'No incoming transitions'
+    );
     focusPanelEl.appendChild(none);
   } else {
     const table = document.createElement('table');
     const thead = document.createElement('thead');
     const htr = document.createElement('tr');
-    (showFrom
-      ? [s('From'), s('To'), s('Condition'), '']
-      : [s('To'), s('Condition'), '']
-    ).forEach((h) => {
+    [
+      ...(showFrom ? [s('From')] : []),
+      ...(showTo ? [s('To')] : []),
+      s('Condition'),
+      '',
+    ].forEach((h) => {
       const th = document.createElement('th');
       th.textContent = h;
       htr.appendChild(th);
@@ -1089,9 +1192,11 @@ function renderFocusPanel() {
         td.textContent = disp(e.from);
         tr.appendChild(td);
       }
-      const tdTo = document.createElement('td');
-      tdTo.textContent = disp(e.to);
-      tr.appendChild(tdTo);
+      if (showTo) {
+        const tdTo = document.createElement('td');
+        tdTo.textContent = disp(e.to);
+        tr.appendChild(tdTo);
+      }
       const tdCond = document.createElement('td');
       tdCond.className = 'cond';
       const label = currentLabels[e.line];
@@ -2577,6 +2682,10 @@ function showEditForm(msg) {
   if (msg.prefs) {
     commentMode = msg.prefs.commentMode || commentMode;
     labelMode = msg.prefs.labelMode || labelMode;
+    if (msg.prefs.layoutDir && msg.prefs.layoutDir !== layoutDir) {
+      layoutDir = msg.prefs.layoutDir;
+      applyLayoutDir();
+    }
   }
   const values = { ...(msg.fields || {}) };
   if (msg.kind === 'link') {
@@ -2611,6 +2720,10 @@ window.addEventListener('message', (ev) => {
     if (msg.prefs) {
       commentMode = msg.prefs.commentMode || commentMode;
       labelMode = msg.prefs.labelMode || labelMode;
+      if (msg.prefs.layoutDir && msg.prefs.layoutDir !== layoutDir) {
+        layoutDir = msg.prefs.layoutDir;
+        applyLayoutDir();
+      }
     }
     if (msg.strings) {
       STR = msg.strings;

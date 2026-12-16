@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.1
+
+- Split direction toggle in the toolbar (tables on the right
+  or below; persisted).
+- Diagram text is no longer mouse-selectable.
+- Focus panel: header button switches between outgoing (To)
+  and incoming (From) transition lists.
+
 ## 0.22.0
 
 - Hide keys swapped: Shift+click a state hides its incoming

@@ -77,5 +77,11 @@
   "Move up (renumber priorities)": "Move up (renumber priorities)",
   "Move down (renumber priorities)": "Move down (renumber priorities)",
   "Restore hidden transitions": "Restore hidden transitions",
-  "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.": "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states."
+  "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.": "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.",
+  "Incoming transitions": "Incoming transitions",
+  "No incoming transitions": "No incoming transitions",
+  "Show incoming": "Show incoming",
+  "Show outgoing": "Show outgoing",
+  "Split: side": "Split: side",
+  "Split: bottom": "Split: bottom"
 }

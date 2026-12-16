@@ -49,6 +49,12 @@ const WEBVIEW_KEYS = [
     'Move up (renumber priorities)',
     'Move down (renumber priorities)',
     'Restore hidden transitions',
+    'Incoming transitions',
+    'No incoming transitions',
+    'Show incoming',
+    'Show outgoing',
+    'Split: side',
+    'Split: bottom',
     'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.',
     'Edit attributes',
     'Label format:',
@@ -114,6 +120,7 @@ function currentPrefs() {
     return {
         commentMode: prefStore?.get('commentMode', 'unified') ?? 'unified',
         labelMode: prefStore?.get('labelMode', 'split') ?? 'split',
+        layoutDir: prefStore?.get('layoutDir', 'row') ?? 'row',
     };
 }
 function activate(context) {
@@ -301,7 +308,10 @@ function openPreview(context, document) {
             sendUpdate(document);
         }
         else if (msg.type === 'setPref') {
-            if (prefStore && (msg.key === 'commentMode' || msg.key === 'labelMode')) {
+            if (prefStore &&
+                (msg.key === 'commentMode' ||
+                    msg.key === 'labelMode' ||
+                    msg.key === 'layoutDir')) {
                 void prefStore.update(msg.key, String(msg.value || ''));
             }
         }
@@ -524,7 +534,7 @@ function html(webview, context) {
   #splitter:hover { background: var(--vscode-focusBorder, #007fd4); }
   #sidePane { flex: none; width: 380px; overflow: auto; min-width: 0; }
   #status { font-family: var(--vscode-editor-font-family); font-size: 12px; opacity: 0.8; margin: 6px 2px; white-space: pre-wrap; }
-  #out { padding: 8px; }
+  #out { padding: 8px; user-select: none; -webkit-user-select: none; }
   #out svg { max-width: 100%; height: auto; background: #fff; }
   #out g.entity, #out g.cluster, #out g.link, #out g.start_entity, #out g.end_entity { cursor: pointer; }
   #out g.link:hover path:not(.hit), #out g.link:hover polygon { stroke: #e51400 !important; }
