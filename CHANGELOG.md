@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.6
+
+- Flags button icon is now a flag.
+- Split-direction button sits just left of Help and only
+  appears while a table (flags/focus) is shown.
+
 ## 0.22.5
 
 - Help button moved to the right end of the toolbar.

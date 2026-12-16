@@ -546,6 +546,8 @@ function html(webview, context) {
   #toolbar button.active { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
   #toolbar button svg { width: 16px; height: 16px; vertical-align: -3px; }
   #toolbar #help { margin-left: auto; }
+  #toolbar.splitOn #layoutToggle { margin-left: auto; }
+  #toolbar.splitOn #help { margin-left: 0; }
   #flagsPanel { margin: 6px 2px; overflow-x: auto; }
   #flagsPanel table { border-collapse: collapse; font-size: 12px; }
   #flagsPanel th, #flagsPanel td { border: 1px solid var(--vscode-editorWidget-border, #454545); padding: 3px 8px; text-align: left; white-space: nowrap; }

@@ -71,8 +71,8 @@ const ICONS = {
     '<path d="M2.5 3h11v7.5H8l-3.5 3v-3h-2z"/><path d="M5 6h6M5 8.5h4"/>'
   ),
   flags: ICON(
-    '<rect x="2" y="3" width="12" height="10" rx="1"/>' +
-      '<path d="M2 6.5h12M6 6.5V13M10 6.5V13"/>'
+    '<path d="M4 14V2.5"/>' +
+      '<path d="M4 3c2.5-1.2 4.5 1 8 0v5c-3.5 1-5.5-1.2-8 0"/>'
   ),
   eye: ICON(
     '<path d="M1.5 8S4 4 8 4s6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z"/>' +
@@ -160,7 +160,9 @@ if (!focusPanelEl) {
     '#out{user-select:none;-webkit-user-select:none}' +
     '#toolbar button svg{width:16px;height:16px;vertical-align:-3px}' +
     '#toolbar{display:flex;align-items:center;gap:6px}' +
-    '#toolbar #help{margin-left:auto}';
+    '#toolbar #help{margin-left:auto}' +
+    '#toolbar.splitOn #layoutToggle{margin-left:auto}' +
+    '#toolbar.splitOn #help{margin-left:0}';
   document.head.appendChild(style);
 }
 
@@ -216,6 +218,13 @@ function updateSidePane() {
     (flagsPanelEl && flagsPanelEl.style.display !== 'none');
   const was = sidePaneEl.style.display !== 'none';
   sidePaneEl.style.display = show ? '' : 'none';
+  if (layoutToggleBtn) {
+    layoutToggleBtn.style.display = show ? '' : 'none';
+  }
+  const toolbarEl2 = document.getElementById('toolbar');
+  if (toolbarEl2) {
+    toolbarEl2.classList.toggle('splitOn', !!show);
+  }
   if (splitterEl) {
     splitterEl.style.display = show ? '' : 'none';
   }
@@ -259,6 +268,7 @@ function applyLayoutDir() {
   if (toolbarEl) {
     layoutToggleBtn = document.createElement('button');
     layoutToggleBtn.id = 'layoutToggle';
+    layoutToggleBtn.style.display = 'none';
     setBtnIcon(layoutToggleBtn, 'splitSide', s('Split: side'));
     layoutToggleBtn.addEventListener('click', () => {
       layoutDir = layoutDir === 'column' ? 'row' : 'column';
