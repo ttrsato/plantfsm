@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.3
+
+- The flags matrix and the focus table are exclusive: showing
+  one hides the other (Ctrl+click a state while flags are up
+  switches to the focus table, and vice versa).
+- While the attribute edit form is open, neither table mode
+  can be selected (Flags button disabled, Ctrl+click inert).
+
 ## 0.22.2
 
 - Focus panel incoming (From) list: no priority reordering

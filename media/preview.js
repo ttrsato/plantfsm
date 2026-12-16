@@ -1316,9 +1316,27 @@ function restoreStatusHint() {
     : s('Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.');
 }
 
+// The flags matrix and the focus table are exclusive: showing
+// one hides the other. While the attribute edit form is open,
+// neither table mode can be selected.
+function editorOpen() {
+  const el = document.getElementById('editor');
+  return !!el && el.style.display === 'block';
+}
+function setFlagsVisible(v) {
+  flagsPanelVisible = v;
+  if (toggleFlagsBtn) {
+    toggleFlagsBtn.classList.toggle('active', v);
+  }
+  renderFlagsPanel();
+}
+
 function toggleFocus(name) {
-  if (!name || !(name in currentStates)) {
+  if (!name || !(name in currentStates) || editorOpen()) {
     return;
+  }
+  if (flagsPanelVisible) {
+    setFlagsVisible(false);
   }
   focusArcLine = null;
   restoreStatusHint();
@@ -1452,9 +1470,14 @@ if (flagsPanelEl) {
 
 if (toggleFlagsBtn) {
   toggleFlagsBtn.addEventListener('click', () => {
-    flagsPanelVisible = !flagsPanelVisible;
-    toggleFlagsBtn.classList.toggle('active', flagsPanelVisible);
-    renderFlagsPanel();
+    if (editorOpen()) {
+      return;
+    }
+    const next = !flagsPanelVisible;
+    if (next && focusTarget) {
+      clearFocus();
+    }
+    setFlagsVisible(next);
   });
 }
 
@@ -2165,6 +2188,12 @@ function wireLooseStates() {
 }
 
 const editorEl = document.getElementById('editor');
+function hideEditor() {
+  editorEl.style.display = 'none';
+  if (toggleFlagsBtn) {
+    toggleFlagsBtn.disabled = false;
+  }
+}
 // Esc cancels the property editor no matter where the focus is
 // (the form's own onkeydown only fires while focus is inside it).
 // Matrix cell inputs and the flag menu stopPropagation / handle
@@ -2177,7 +2206,7 @@ document.addEventListener('keydown', (ev) => {
     return; // the menu's own handler closes it; next Esc closes the form
   }
   if (editorEl.style.display === 'block') {
-    editorEl.style.display = 'none';
+    hideEditor();
   } else if (focusTarget) {
     clearFocus();
   }
@@ -2624,7 +2653,7 @@ function buildForm() {
         : s('Collapse sub-states');
       toggle.addEventListener('click', () => {
         vscode.postMessage({ type: 'toggleCollapse', name: short });
-        editorEl.style.display = 'none';
+        hideEditor();
       });
       row.appendChild(toggle);
       editorEl.appendChild(row);
@@ -2657,14 +2686,14 @@ function buildForm() {
       name: formState.name,
       values,
     });
-    editorEl.style.display = 'none';
+    hideEditor();
   };
   apply.addEventListener('click', doApply);
   const cancel = document.createElement('button');
   cancel.className = 'secondary';
   cancel.textContent = s('Cancel');
   cancel.addEventListener('click', () => {
-    editorEl.style.display = 'none';
+    hideEditor();
   });
   buttons.appendChild(apply);
   buttons.appendChild(cancel);
@@ -2674,10 +2703,13 @@ function buildForm() {
       ev.preventDefault();
       doApply();
     } else if (ev.key === 'Escape') {
-      editorEl.style.display = 'none';
+      hideEditor();
     }
   };
   editorEl.style.display = 'block';
+  if (toggleFlagsBtn) {
+    toggleFlagsBtn.disabled = true;
+  }
 }
 
 function showEditForm(msg) {
