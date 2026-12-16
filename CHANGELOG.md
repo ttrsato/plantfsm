@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.5
+
+- Focus panel: outgoing transitions are listed in priority
+  order (OTHERS last). ▲▼ buttons move a row, Shift+click swaps
+  a row with the selected one; either way the priorities are
+  renumbered 1, 2, 3... in the new order and written back
+  (OTHERS stays OTHERS). The panel stays open across the
+  write-back.
+
 ## 0.20.4
 
 - Transition priority: a label starting with `N. ` (a number)

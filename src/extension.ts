@@ -87,6 +87,8 @@ const WEBVIEW_KEYS = [
   'Collapse sub-states',
   'Expand sub-states',
   'Priority (number or OTHERS; empty = none)',
+  'Move up (renumber priorities)',
+  'Move down (renumber priorities)',
   'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.',
   'Edit attributes',
   'Label format:',
@@ -326,6 +328,30 @@ function openPreview(context: vscode.ExtensionContext, document: vscode.TextDocu
           fields: { name, comment: extractStateDescription(lines, name), ...style },
         });
       }
+    } else if (
+      msg.type === 'renumberPriorities' &&
+      Array.isArray(msg.edits)
+    ) {
+      // Focus-panel reorder: rewrite each transition's priority
+      // prefix, keeping the rest of the label and the arrow style.
+      const text = document.getText();
+      const lines = text.split(/\r\n|\r|\n/);
+      const labels = extractLabels(text);
+      const edit = new vscode.WorkspaceEdit();
+      for (const e of msg.edits) {
+        const line = e?.line;
+        if (typeof line !== 'number' || line < 0 || line >= lines.length) {
+          continue;
+        }
+        const { rest } = parsePriority(labels[line] || '');
+        const newLabel = composeWithPriority(String(e.priority ?? ''), rest);
+        edit.replace(
+          document.uri,
+          document.lineAt(line).range,
+          rewriteTransitionLineRaw(lines[line], newLabel)
+        );
+      }
+      await vscode.workspace.applyEdit(edit);
     } else if (msg.type === 'applyEdit') {
       await applyAttributeEdit(document, msg);
     } else if (msg.type === 'toggleCollapse') {

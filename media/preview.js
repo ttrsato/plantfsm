@@ -26,6 +26,8 @@ const JA_FALLBACK = {
   'Collapse sub-states': 'サブステートを折り畳む',
   'Expand sub-states': 'サブステートを展開',
   'Priority (number or OTHERS; empty = none)': '優先順位（数値または OTHERS、空欄＝なし）',
+  'Move up (renumber priorities)': '上へ（優先順位を振り直す）',
+  'Move down (renumber priorities)': '下へ（優先順位を振り直す）',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -900,6 +902,33 @@ function resetPath() {
 // composite, transitions from inner states that leave the
 // composite count too, and those rows gain a From column. Clicking
 // a row jumps to that transition's source line.
+// Priority prefix of a transition label: "1", "OTHERS", or ''.
+function priorityOf(label) {
+  const m = (label || '').match(/^\s*(\d+|OTHERS)\.(?:\s+[\s\S]*)?$/);
+  return m ? m[1] : '';
+}
+
+// Reordering rows in the focus panel renumbers the priorities
+// 1, 2, 3... in the new order (OTHERS stays OTHERS, pinned last)
+// and writes them back to the source. The focus survives the
+// resulting re-render so the panel stays open.
+let renumberPending = false;
+let pendingRefocus = null;
+function postRenumber(ordered) {
+  let n = 0;
+  const edits = ordered.map((e) => ({
+    line: e.line,
+    priority: e.priority === 'OTHERS' ? 'OTHERS' : String(++n),
+  }));
+  if (edits.every((ed, i) => ed.priority === ordered[i].priority)) {
+    return;
+  }
+  renumberPending = true;
+  pendingRefocus = focusTarget;
+  vscode.postMessage({ type: 'renumberPriorities', edits });
+  renderFocusPanel();
+}
+
 function renderFocusPanel() {
   if (!focusPanelEl) {
     return;
@@ -912,17 +941,32 @@ function renderFocusPanel() {
   const inner = currentCompositeChildren[focusTarget]
     ? descendantsOf(focusTarget)
     : new Set();
-  const rows = (currentEdges || []).filter((e) => {
-    if (!e.from || !e.to) {
-      return false;
-    }
-    if (e.from === focusTarget) {
-      return true;
-    }
-    // An inner state's transition that leaves the composite.
-    return (
-      inner.has(e.from) && e.to !== focusTarget && !inner.has(e.to)
-    );
+  const rows = (currentEdges || [])
+    .filter((e) => {
+      if (!e.from || !e.to) {
+        return false;
+      }
+      if (e.from === focusTarget) {
+        return true;
+      }
+      // An inner state's transition that leaves the composite.
+      return (
+        inner.has(e.from) && e.to !== focusTarget && !inner.has(e.to)
+      );
+    })
+    .map((e) => ({ ...e, priority: priorityOf(currentLabels[e.line]) }));
+  // Priority order: numbers ascending, then unnumbered (source
+  // order), then OTHERS last.
+  const rank = (e) =>
+    e.priority === 'OTHERS'
+      ? [2, 0]
+      : e.priority
+        ? [0, Number(e.priority)]
+        : [1, 0];
+  rows.sort((a, b) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    return ra[0] - rb[0] || ra[1] - rb[1];
   });
   const showFrom = rows.some((e) => e.from !== focusTarget);
   const disp = (n) => (n === '.start.' || n === '.end.' ? '[*]' : n);
@@ -941,8 +985,8 @@ function renderFocusPanel() {
     const thead = document.createElement('thead');
     const htr = document.createElement('tr');
     (showFrom
-      ? [s('From'), s('To'), s('Condition')]
-      : [s('To'), s('Condition')]
+      ? [s('From'), s('To'), s('Condition'), '']
+      : [s('To'), s('Condition'), '']
     ).forEach((h) => {
       const th = document.createElement('th');
       th.textContent = h;
@@ -951,7 +995,7 @@ function renderFocusPanel() {
     thead.appendChild(htr);
     table.appendChild(thead);
     const tbody = document.createElement('tbody');
-    rows.forEach((e) => {
+    rows.forEach((e, i) => {
       const tr = document.createElement('tr');
       if (showFrom) {
         const td = document.createElement('td');
@@ -966,10 +1010,68 @@ function renderFocusPanel() {
       const label = currentLabels[e.line];
       tdCond.textContent = label ? label.replace(/\\n/g, '\n') : '–';
       tr.appendChild(tdCond);
+      const tdMove = document.createElement('td');
+      tdMove.style.whiteSpace = 'nowrap';
+      const mkMove = (txt, title, disabled, dir) => {
+        const b = document.createElement('button');
+        b.textContent = txt;
+        b.title = title;
+        b.disabled = disabled;
+        b.style.cssText =
+          'padding:0 4px;margin:0 1px;font-size:10px;line-height:1.6;' +
+          'cursor:pointer;background:transparent;color:inherit;' +
+          'border:1px solid var(--vscode-panel-border,#888);border-radius:3px;';
+        if (disabled) {
+          b.style.opacity = '0.35';
+          b.style.cursor = 'default';
+        }
+        b.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const j = i + dir;
+          [rows[i], rows[j]] = [rows[j], rows[i]];
+          postRenumber(rows);
+        });
+        tdMove.appendChild(b);
+      };
+      mkMove(
+        '▲',
+        s('Move up (renumber priorities)'),
+        renumberPending || i === 0 || e.priority === 'OTHERS',
+        -1
+      );
+      mkMove(
+        '▼',
+        s('Move down (renumber priorities)'),
+        renumberPending ||
+          i === rows.length - 1 ||
+          e.priority === 'OTHERS' ||
+          rows[i + 1].priority === 'OTHERS',
+        1
+      );
+      tr.appendChild(tdMove);
       if (e.line === focusArcLine) {
         tr.className = 'sel';
       }
-      tr.addEventListener('click', () => {
+      tr.addEventListener('click', (ev) => {
+        // Shift+click swaps this row with the selected row and
+        // renumbers the priorities in the new order.
+        if (
+          ev.shiftKey &&
+          !renumberPending &&
+          focusArcLine != null &&
+          focusArcLine !== e.line
+        ) {
+          const j = rows.findIndex((r) => r.line === focusArcLine);
+          if (
+            j >= 0 &&
+            e.priority !== 'OTHERS' &&
+            rows[j].priority !== 'OTHERS'
+          ) {
+            [rows[i], rows[j]] = [rows[j], rows[i]];
+            postRenumber(rows);
+            return;
+          }
+        }
         // Jump to the line and highlight the arc on the diagram.
         focusArcLine = e.line;
         vscode.postMessage({ type: 'jump', line: e.line });
@@ -1558,6 +1660,21 @@ async function render(text) {
       wireInteractions();
       wireCollapseMarkers();
       paintEditorArc();
+      if (pendingRefocus) {
+        const name = pendingRefocus;
+        pendingRefocus = null;
+        if (
+          focusTarget === name &&
+          (name in currentStates || currentComposites.has(name))
+        ) {
+          restoreEmphasis();
+        } else {
+          focusTarget = null;
+          focusArcLine = null;
+          renderFocusPanel();
+          vscode.postMessage({ type: 'focusActive', active: false });
+        }
+      }
       restoreStatusHint();
       toggleBtn.textContent = labelsVisible ? s('Hide transition labels') : s('Show transition labels');
       toggleCommentsBtn.textContent = commentsVisible ? s('Hide state comments') : s('Show state comments');
@@ -2555,12 +2672,18 @@ window.addEventListener('message', (ev) => {
     currentCollapsed = new Set(msg.collapsed || []);
     currentEdges = msg.edges || [];
     currentCompositeChildren = msg.compositeChildren || {};
-    if (focusTarget || pathStart) {
+    // A renumber write-back keeps the focus (and panel) alive
+    // across the re-render it triggers.
+    const keepFocus = pendingRefocus && focusTarget === pendingRefocus;
+    if ((focusTarget || pathStart) && !keepFocus) {
       vscode.postMessage({ type: 'focusActive', active: false });
     }
-    focusTarget = null;
+    if (!keepFocus) {
+      focusTarget = null;
+      focusArcLine = null;
+    }
     resetPath();
-    focusArcLine = null;
+    renumberPending = false;
     renderFocusPanel();
     if (toggleFlagsBtn) {
       toggleFlagsBtn.textContent = s('Flags');

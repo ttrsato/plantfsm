@@ -77,5 +77,7 @@
   "Click to expand": "Click to expand",
   "Collapse sub-states": "Collapse sub-states",
   "Expand sub-states": "Expand sub-states",
-  "Priority (number or OTHERS; empty = none)": "Priority (number or OTHERS; empty = none)"
+  "Priority (number or OTHERS; empty = none)": "Priority (number or OTHERS; empty = none)",
+  "Move up (renumber priorities)": "Move up (renumber priorities)",
+  "Move down (renumber priorities)": "Move down (renumber priorities)"
 }

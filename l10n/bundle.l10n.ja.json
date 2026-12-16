@@ -77,5 +77,7 @@
   "Click to expand": "クリックで展開",
   "Collapse sub-states": "サブステートを折り畳む",
   "Expand sub-states": "サブステートを展開",
-  "Priority (number or OTHERS; empty = none)": "優先順位（数値または OTHERS、空欄＝なし）"
+  "Priority (number or OTHERS; empty = none)": "優先順位（数値または OTHERS、空欄＝なし）",
+  "Move up (renumber priorities)": "上へ（優先順位を振り直す）",
+  "Move down (renumber priorities)": "下へ（優先順位を振り直す）"
 }
