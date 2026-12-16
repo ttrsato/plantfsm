@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.4
+
+- Toolbar buttons are icons now (tag = transition labels,
+  bubble = state comments, table = flags, eye = restore
+  hidden, split = pane direction); the text moved to
+  tooltips. Active toggles keep the outline highlight.
+
 ## 0.22.3
 
 - The flags matrix and the focus table are exclusive: showing

@@ -56,6 +56,50 @@ const zoomOutBtn = document.getElementById('zoomOut');
 const zoomFitBtn = document.getElementById('zoomFit');
 const zoomLabelEl = document.getElementById('zoomLabel');
 const toggleFlagsBtn = document.getElementById('toggleFlags');
+
+// Toolbar buttons carry icons; the text lives in the tooltip.
+const ICON = (body) =>
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" ' +
+  'aria-hidden="true">' + body + '</svg>';
+const ICONS = {
+  labels: ICON(
+    '<path d="M2.5 2.5h5l6 6-5 5-6-6z"/>' +
+      '<circle cx="5.5" cy="5.5" r="1.1" fill="currentColor" stroke="none"/>'
+  ),
+  comments: ICON(
+    '<path d="M2.5 3h11v7.5H8l-3.5 3v-3h-2z"/><path d="M5 6h6M5 8.5h4"/>'
+  ),
+  flags: ICON(
+    '<rect x="2" y="3" width="12" height="10" rx="1"/>' +
+      '<path d="M2 6.5h12M6 6.5V13M10 6.5V13"/>'
+  ),
+  eye: ICON(
+    '<path d="M1.5 8S4 4 8 4s6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z"/>' +
+      '<circle cx="8" cy="8" r="2"/>'
+  ),
+  splitSide: ICON(
+    '<rect x="2" y="3" width="12" height="10" rx="1"/>' +
+      '<rect x="9.5" y="3" width="4.5" height="10" fill="currentColor" stroke="none" opacity="0.45"/>' +
+      '<path d="M9.5 3v10"/>'
+  ),
+  splitBottom: ICON(
+    '<rect x="2" y="3" width="12" height="10" rx="1"/>' +
+      '<rect x="2" y="9" width="12" height="4" fill="currentColor" stroke="none" opacity="0.45"/>' +
+      '<path d="M2 9h12"/>'
+  ),
+};
+function setBtnIcon(btn, icon, title) {
+  if (!btn) {
+    return;
+  }
+  btn.innerHTML = ICONS[icon];
+  btn.title = title;
+  btn.setAttribute('aria-label', title);
+}
+setBtnIcon(toggleBtn, 'labels', s('Hide transition labels'));
+setBtnIcon(toggleCommentsBtn, 'comments', s('Hide state comments'));
+setBtnIcon(toggleFlagsBtn, 'flags', s('Flags'));
 let helpBtn = document.getElementById('help');
 if (!helpBtn) {
   // Same self-healing as the focus panel: if the page HTML
@@ -112,7 +156,9 @@ if (!focusPanelEl) {
 // Diagram text is not selectable (clicks are for navigation).
 {
   const style = document.createElement('style');
-  style.textContent = '#out{user-select:none;-webkit-user-select:none}';
+  style.textContent =
+    '#out{user-select:none;-webkit-user-select:none}' +
+    '#toolbar button svg{width:16px;height:16px;vertical-align:-3px}';
   document.head.appendChild(style);
 }
 
@@ -196,7 +242,11 @@ function applyLayoutDir() {
   sidePaneEl.style.width = col ? 'auto' : sideW + 'px';
   sidePaneEl.style.height = col ? sideH + 'px' : 'auto';
   if (layoutToggleBtn) {
-    layoutToggleBtn.textContent = s(col ? 'Split: bottom' : 'Split: side');
+    setBtnIcon(
+      layoutToggleBtn,
+      col ? 'splitBottom' : 'splitSide',
+      s(col ? 'Split: bottom' : 'Split: side')
+    );
   }
   if (zoomMode === 'fit') {
     applyZoom();
@@ -207,7 +257,7 @@ function applyLayoutDir() {
   if (toolbarEl) {
     layoutToggleBtn = document.createElement('button');
     layoutToggleBtn.id = 'layoutToggle';
-    layoutToggleBtn.textContent = s('Split: side');
+    setBtnIcon(layoutToggleBtn, 'splitSide', s('Split: side'));
     layoutToggleBtn.addEventListener('click', () => {
       layoutDir = layoutDir === 'column' ? 'row' : 'column';
       applyLayoutDir();
@@ -1374,8 +1424,9 @@ const hiddenLines = new Set();
 function updateRestoreBtn() {
   if (restoreHiddenBtn) {
     restoreHiddenBtn.style.display = hiddenLines.size ? '' : 'none';
-    restoreHiddenBtn.textContent =
-      s('Restore hidden transitions') + ' (' + hiddenLines.size + ')';
+    restoreHiddenBtn.innerHTML = ICONS.eye + ' (' + hiddenLines.size + ')';
+    restoreHiddenBtn.title = s('Restore hidden transitions');
+    restoreHiddenBtn.setAttribute('aria-label', restoreHiddenBtn.title);
   }
 }
 function syncHidden() {
@@ -1739,8 +1790,10 @@ async function render(text) {
         }
       }
       restoreStatusHint();
-      toggleBtn.textContent = labelsVisible ? s('Hide transition labels') : s('Show transition labels');
-      toggleCommentsBtn.textContent = commentsVisible ? s('Hide state comments') : s('Show state comments');
+      setBtnIcon(toggleBtn, 'labels', labelsVisible ? s('Hide transition labels') : s('Show transition labels'));
+      toggleBtn.classList.toggle('active', labelsVisible);
+      setBtnIcon(toggleCommentsBtn, 'comments', commentsVisible ? s('Hide state comments') : s('Show state comments'));
+      toggleCommentsBtn.classList.toggle('active', commentsVisible);
       if (helpBtn) {
         helpBtn.title = s('Show usage');
       }
@@ -2783,7 +2836,7 @@ window.addEventListener('message', (ev) => {
     renumberPending = false;
     renderFocusPanel();
     if (toggleFlagsBtn) {
-      toggleFlagsBtn.textContent = s('Flags');
+      setBtnIcon(toggleFlagsBtn, 'flags', s('Flags'));
       toggleFlagsBtn.style.display = currentFlags ? '' : 'none';
     }
     renderFlagsPanel();
