@@ -41,8 +41,9 @@ shown as tooltips and an editable matrix.
 - **Light editing** — right-click a state or transition to edit its
   label, comment, colours and line style in place.
 - **Flags (design data)** — a `@startyaml` block in the same `.puml`
-  file holds per-state flag values (free-form strings: logic
-  expressions and Verilog literals are welcome). Hover a state to see
+  file holds per-state flag values — Moore-type outputs, in
+  hardware terms (free-form strings: logic expressions and
+  Verilog literals are welcome). Hover a state to see
   its values; open the matrix to review and edit states × flags,
   including defaults, flag renaming, insertion and deletion. Hovering
   a matrix cell spotlights every state that shares that cell's value
