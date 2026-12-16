@@ -799,6 +799,64 @@ function restoreEmphasis() {
     applyPathStyles();
   }
   paintFocusArc();
+  paintEditorArc();
+}
+
+// The source line the text-editor cursor is on (sent by the
+// extension): its transition arc — or the state defined on that
+// line — is painted red, so source and diagram stay in sync
+// while reading/editing the .puml text.
+let editorArcLine = null;
+function paintEditorArc() {
+  if (editorArcLine == null || editorArcLine < 0) {
+    return;
+  }
+  const link = [...outEl.querySelectorAll('g.link')].find(
+    (l) => Number(l.getAttribute('data-source-line')) === editorArcLine
+  );
+  if (link) {
+    link.querySelectorAll('path').forEach((p) => {
+      if (p.classList.contains('hit')) {
+        return;
+      }
+      saveInlineStyle(p);
+      p.style.stroke = '#e51400';
+      p.style.strokeWidth = '3.5';
+    });
+    link.querySelectorAll('polygon').forEach((p) => {
+      saveInlineStyle(p);
+      p.style.stroke = '#e51400';
+      p.style.fill = '#e51400';
+    });
+    return;
+  }
+  const g = [...outEl.querySelectorAll('g.entity, g.cluster')].find(
+    (el) => Number(el.getAttribute('data-source-line')) === editorArcLine
+  );
+  if (g) {
+    [...g.children].forEach((r) => {
+      if (r.tagName !== 'rect' || r.hasAttribute('data-loose-state')) {
+        return;
+      }
+      saveInlineStyle(r);
+      r.style.stroke = '#e51400';
+      r.style.strokeWidth = '2.5';
+    });
+    return;
+  }
+  const looseName = Object.keys(currentStates).find(
+    (n) => currentStates[n] === editorArcLine
+  );
+  if (looseName) {
+    const rect = outEl.querySelector(
+      'rect[data-loose-state="' + CSS.escape(looseName) + '"]'
+    );
+    if (rect) {
+      saveInlineStyle(rect);
+      rect.style.stroke = '#e51400';
+      rect.style.strokeWidth = '2.5';
+    }
+  }
 }
 
 // Paints the arc chosen in the focus panel (row click) red, on
@@ -1498,6 +1556,7 @@ async function render(text) {
       outEl.innerHTML = svg;
       wireInteractions();
       wireCollapseMarkers();
+      paintEditorArc();
       restoreStatusHint();
       toggleBtn.textContent = labelsVisible ? s('Hide transition labels') : s('Show transition labels');
       toggleCommentsBtn.textContent = commentsVisible ? s('Hide state comments') : s('Show state comments');
@@ -2505,6 +2564,11 @@ window.addEventListener('message', (ev) => {
     labelsVisible = msg.showLabels !== false;
     commentsVisible = msg.showComments !== false;
     void render(msg.text);
+  } else if (msg && msg.type === 'highlightLine') {
+    editorArcLine =
+      typeof msg.line === 'number' && msg.line >= 0 ? msg.line : null;
+    clearAllHovers();
+    restoreEmphasis();
   } else if (msg && msg.type === 'editForm') {
     showEditForm(msg);
   } else if (msg && msg.type === 'clearFocus') {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.3
+
+- Editor cursor sync: moving the text cursor onto a transition
+  line highlights that arc in the preview; a state definition
+  line highlights the state box. Other lines clear it.
+
 ## 0.20.2
 
 - Hovering a state in the diagram now also spotlights its row

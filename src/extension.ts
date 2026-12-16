@@ -180,6 +180,42 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  // Editor cursor -> diagram: highlight the transition (or state)
+  // on the cursor's source line in the preview.
+  const lastCursorLine = new Map<string, number>();
+  const sendCursorLine = (key: string, line: number) => {
+    const panel = panels.get(key);
+    if (!panel || lastCursorLine.get(key) === line) {
+      return;
+    }
+    lastCursorLine.set(key, line);
+    void panel.webview.postMessage({ type: 'highlightLine', line });
+  };
+  context.subscriptions.push(
+    vscode.window.onDidChangeTextEditorSelection((e) => {
+      const key = e.textEditor.document.uri.toString();
+      if (!panels.has(key)) {
+        return;
+      }
+      sendCursorLine(key, e.selections[0]?.active.line ?? -1);
+    })
+  );
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      // Switching to another text document clears the highlight;
+      // focusing the preview itself (editor === undefined) keeps it.
+      if (!editor) {
+        return;
+      }
+      const activeKey = editor.document.uri.toString();
+      for (const key of panels.keys()) {
+        if (key !== activeKey) {
+          sendCursorLine(key, -1);
+        }
+      }
+    })
+  );
+
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration('plantfsm')) {
