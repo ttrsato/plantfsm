@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.22.0
+
+- Hide keys swapped: Shift+click a state hides its incoming
+  transitions, Ctrl+Shift+click its outgoing ones.
+- Split layout: the diagram and the tables (flags matrix /
+  focus panel) now live in separate panes with independent
+  scrolling. The side pane appears only while a table is
+  shown; drag the divider to resize it.
+
 ## 0.21.1
 
 - Hidden transitions are now blanked in the render copy, so

@@ -11,8 +11,8 @@ const vscode = acquireVsCodeApi();
 // string table predates those keys and the UI would fall back to
 // English even in a Japanese VSCode.
 const JA_FALLBACK = {
-  'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its outgoing transitions, Ctrl+Shift+click hides its incoming ones. Alt+click a composite state to collapse or expand its sub-states.':
-    '状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら出力遷移を全部、Ctrl+Shift+クリックなら入力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開',
+  'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.':
+    '状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら入力遷移を全部、Ctrl+Shift+クリックなら出力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開',
   'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.':
     'ラベル非表示（全体表示）。アークにマウスを乗せると条件が出ます。左クリックでジャンプ、右クリックで属性編集',
   'Outgoing transitions': '出ていく遷移',
@@ -101,6 +101,89 @@ if (!focusPanelEl) {
   focusPanelEl.id = 'focusPanel';
   focusPanelEl.style.display = 'none';
   outEl.parentNode.insertBefore(focusPanelEl, outEl);
+}
+
+// ---- Split layout ----------------------------------------------------------
+// The diagram and the tables (flags matrix / focus panel) live in
+// separate panes with independent scrolling, so a big table never
+// covers the diagram and scrolling one never hides the other.
+// The side pane appears only while a table is shown; the divider
+// drags to resize it.
+let diagramPaneEl = document.getElementById('diagramPane');
+let sidePaneEl = document.getElementById('sidePane');
+let splitterEl = document.getElementById('splitter');
+if (!diagramPaneEl || !sidePaneEl) {
+  // Old host HTML without the split layout: build it here.
+  const style = document.createElement('style');
+  style.textContent =
+    'html,body{height:100%}' +
+    'body{display:flex;flex-direction:column;margin:0;padding:0 6px;box-sizing:border-box}' +
+    '#layout{flex:1;display:flex;min-height:0}' +
+    '#diagramPane{flex:1;overflow:auto;min-width:0}' +
+    '#splitter{flex:none;width:5px;cursor:col-resize}' +
+    '#splitter:hover{background:var(--vscode-focusBorder,#007fd4)}' +
+    '#sidePane{flex:none;width:380px;overflow:auto;min-width:0}';
+  document.head.appendChild(style);
+  const layout = document.createElement('div');
+  layout.id = 'layout';
+  diagramPaneEl = document.createElement('div');
+  diagramPaneEl.id = 'diagramPane';
+  splitterEl = document.createElement('div');
+  splitterEl.id = 'splitter';
+  splitterEl.style.display = 'none';
+  sidePaneEl = document.createElement('div');
+  sidePaneEl.id = 'sidePane';
+  sidePaneEl.style.display = 'none';
+  outEl.parentNode.insertBefore(layout, outEl);
+  layout.appendChild(diagramPaneEl);
+  layout.appendChild(splitterEl);
+  layout.appendChild(sidePaneEl);
+  diagramPaneEl.appendChild(outEl);
+  if (focusPanelEl) {
+    sidePaneEl.appendChild(focusPanelEl);
+  }
+  if (flagsPanelEl) {
+    sidePaneEl.appendChild(flagsPanelEl);
+  }
+}
+function updateSidePane() {
+  if (!sidePaneEl) {
+    return;
+  }
+  const show =
+    (focusPanelEl && focusPanelEl.style.display !== 'none') ||
+    (flagsPanelEl && flagsPanelEl.style.display !== 'none');
+  const was = sidePaneEl.style.display !== 'none';
+  sidePaneEl.style.display = show ? '' : 'none';
+  if (splitterEl) {
+    splitterEl.style.display = show ? '' : 'none';
+  }
+  if (show !== was && zoomMode === 'fit') {
+    applyZoom();
+  }
+}
+if (splitterEl) {
+  splitterEl.addEventListener('mousedown', (ev) => {
+    ev.preventDefault();
+    const startX = ev.clientX;
+    const startW = sidePaneEl.getBoundingClientRect().width;
+    const move = (e2) => {
+      const w = Math.min(
+        Math.max(200, window.innerWidth - 200),
+        Math.max(180, startW - (e2.clientX - startX))
+      );
+      sidePaneEl.style.width = w + 'px';
+      if (zoomMode === 'fit') {
+        applyZoom();
+      }
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  });
 }
 
 // ---- Flags (@startyaml data) -------------------------------------------
@@ -231,6 +314,10 @@ function matrixRowHighlight(name, on) {
 }
 
 function renderFlagsPanel() {
+  renderFlagsPanelBody();
+  updateSidePane();
+}
+function renderFlagsPanelBody() {
   if (!flagsPanelEl) {
     return;
   }
@@ -935,6 +1022,7 @@ function renderFocusPanel() {
   if (!focusTarget) {
     focusPanelEl.style.display = 'none';
     focusPanelEl.textContent = '';
+    updateSidePane();
     return;
   }
   const inner = currentCompositeChildren[focusTarget]
@@ -1095,6 +1183,7 @@ function renderFocusPanel() {
     focusPanelEl.appendChild(table);
   }
   focusPanelEl.style.display = 'block';
+  updateSidePane();
 }
 
 // The usage text is no longer shown permanently; the toolbar's
@@ -1102,7 +1191,7 @@ function renderFocusPanel() {
 let helpVisible = false;
 
 function usageText() {
-  return s('Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its outgoing transitions, Ctrl+Shift+click hides its incoming ones. Alt+click a composite state to collapse or expand its sub-states.');
+  return s('Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.');
 }
 
 function restoreStatusHint() {
@@ -1148,7 +1237,7 @@ function clearFocus() {
 
 // ---- Temporarily hidden transitions --------------------------------------
 // Shift+click an arc hides it; Shift+click a state hides all its
-// outgoing transitions, Ctrl+Shift+click all its incoming ones.
+// incoming transitions, Ctrl+Shift+click all its outgoing ones.
 // The extension blanks those lines in the render copy, so the
 // diagram is laid out as if they were commented out — the source
 // file is untouched. The toolbar restore button brings
@@ -1278,8 +1367,8 @@ document.addEventListener('mousedown', (ev) => {
   panDrag = {
     x: ev.clientX,
     y: ev.clientY,
-    sx: window.scrollX,
-    sy: window.scrollY,
+    sx: diagramPaneEl ? diagramPaneEl.scrollLeft : window.scrollX,
+    sy: diagramPaneEl ? diagramPaneEl.scrollTop : window.scrollY,
   };
   document.body.style.cursor = 'grabbing';
 });
@@ -1287,10 +1376,14 @@ document.addEventListener('mousemove', (ev) => {
   if (!panDrag) {
     return;
   }
-  window.scrollTo(
-    panDrag.sx - (ev.clientX - panDrag.x),
-    panDrag.sy - (ev.clientY - panDrag.y)
-  );
+  const nx = panDrag.sx - (ev.clientX - panDrag.x);
+  const ny = panDrag.sy - (ev.clientY - panDrag.y);
+  if (diagramPaneEl) {
+    diagramPaneEl.scrollLeft = nx;
+    diagramPaneEl.scrollTop = ny;
+  } else {
+    window.scrollTo(nx, ny);
+  }
 });
 document.addEventListener('mouseup', (ev) => {
   if (ev.button === 1 && panDrag) {
@@ -1327,7 +1420,9 @@ function applyZoom() {
     const availW = Math.max(50, outEl.clientWidth - 16);
     const availH = Math.max(
       50,
-      window.innerHeight - outEl.getBoundingClientRect().top - 16
+      (diagramPaneEl
+        ? diagramPaneEl.clientHeight
+        : window.innerHeight - outEl.getBoundingClientRect().top) - 16
     );
     scale = Math.min(availW / nw, availH / nh);
     if (!isFinite(scale) || scale <= 0) {
@@ -1405,10 +1500,13 @@ window.addEventListener('resize', () => {
       zoomScale = Math.min(10, Math.max(0.05, effectiveScale * factor));
       applyZoom();
       const after = svg.getBoundingClientRect();
-      window.scrollBy(
-        after.left + rx * after.width - ev.clientX,
-        after.top + ry * after.height - ev.clientY
-      );
+      const dx = after.left + rx * after.width - ev.clientX;
+      const dy = after.top + ry * after.height - ev.clientY;
+      if (diagramPaneEl) {
+        diagramPaneEl.scrollBy(dx, dy);
+      } else {
+        window.scrollBy(dx, dy);
+      }
     },
     { passive: false }
   );
@@ -1588,13 +1686,13 @@ function wireInteractions() {
         return;
       }
       if (ev.shiftKey && cls !== 'link' && name) {
-        // Shift+click a state hides its outgoing transitions;
-        // Ctrl+Shift+click hides its incoming ones.
+        // Shift+click a state hides its incoming transitions;
+        // Ctrl+Shift+click hides its outgoing ones.
         ev.preventDefault();
         ev.stopPropagation();
         hideStateTransitions(
           name.startsWith('.') ? name : name.split('.').pop(),
-          ev.ctrlKey ? 'in' : 'out'
+          ev.ctrlKey ? 'out' : 'in'
         );
         return;
       }
@@ -1629,11 +1727,11 @@ function wireInteractions() {
     });
     g.addEventListener('contextmenu', (ev) => {
       // macOS delivers Ctrl+click as contextmenu: focus, not edit.
-      // Ctrl+Shift+click (hide incoming) arrives the same way.
+      // Ctrl+Shift+click (hide outgoing) arrives the same way.
       if (ev.ctrlKey && ev.shiftKey && cls !== 'link' && name) {
         ev.preventDefault();
         ev.stopPropagation();
-        hideStateTransitions(name.startsWith('.') ? name : name.split('.').pop(), 'in');
+        hideStateTransitions(name.startsWith('.') ? name : name.split('.').pop(), 'out');
         return;
       }
       if (
@@ -1866,8 +1964,8 @@ function wireLooseStates() {
         return;
       }
       if (ev.type === 'click' && ev.shiftKey) {
-        // Shift+click hides outgoing, Ctrl+Shift+click incoming.
-        hideStateTransitions(name, ev.ctrlKey ? 'in' : 'out');
+        // Shift+click hides incoming, Ctrl+Shift+click outgoing.
+        hideStateTransitions(name, ev.ctrlKey ? 'out' : 'in');
         return;
       }
       if (ev.type === 'click' && ev.ctrlKey) {
@@ -1875,7 +1973,7 @@ function wireLooseStates() {
         return;
       }
       if (ev.type === 'contextmenu' && ev.ctrlKey && ev.shiftKey) {
-        hideStateTransitions(name, 'in');
+        hideStateTransitions(name, 'out');
         return;
       }
       if (ev.type === 'contextmenu' && ev.ctrlKey) {

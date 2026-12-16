@@ -35,7 +35,7 @@ const WEBVIEW_KEYS = [
     'PlantUML engine failed to load: ',
     'Render error: ',
     '(previous diagram kept)',
-    'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its outgoing transitions, Ctrl+Shift+click hides its incoming ones. Alt+click a composite state to collapse or expand its sub-states.',
+    'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.',
     'Outgoing transitions',
     'From',
     'To',
@@ -516,7 +516,13 @@ function html(webview, context) {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${webview.cspSource} 'unsafe-inline' 'wasm-unsafe-eval'; worker-src ${webview.cspSource} blob:; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource} data:;">
 <style>
-  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); }
+  html, body { height: 100%; }
+  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); display: flex; flex-direction: column; margin: 0; padding: 0 6px; box-sizing: border-box; }
+  #layout { flex: 1; display: flex; min-height: 0; }
+  #diagramPane { flex: 1; overflow: auto; min-width: 0; }
+  #splitter { flex: none; width: 5px; cursor: col-resize; }
+  #splitter:hover { background: var(--vscode-focusBorder, #007fd4); }
+  #sidePane { flex: none; width: 380px; overflow: auto; min-width: 0; }
   #status { font-family: var(--vscode-editor-font-family); font-size: 12px; opacity: 0.8; margin: 6px 2px; white-space: pre-wrap; }
   #out { padding: 8px; }
   #out svg { max-width: 100%; height: auto; background: #fff; }
@@ -580,9 +586,14 @@ function html(webview, context) {
 <div id="editor" style="display:none"></div>
 <div id="status">Loading PlantUML engine...</div>
 <div id="tooltip"></div>
-<div id="flagsPanel" style="display:none"></div>
+<div id="layout">
+<div id="diagramPane"><div id="out"></div></div>
+<div id="splitter" style="display:none"></div>
+<div id="sidePane" style="display:none">
 <div id="focusPanel" style="display:none"></div>
-<div id="out"></div>
+<div id="flagsPanel" style="display:none"></div>
+</div>
+</div>
 <script src="${vizUri}"></script>
 <script nonce="${nonce}">window.__plantumlModuleUrl = "${plantumlUri}";</script>
 <script type="module" src="${previewUri}"></script>

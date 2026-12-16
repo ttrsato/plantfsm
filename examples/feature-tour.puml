@@ -7,8 +7,8 @@
 ' - Ctrl+click a state (e.g. Fetch): focus view — the state,
 '   its neighbours and their transitions stay bright.
 ' - Shift+click an arc: hide it temporarily (view-only).
-'   Shift+click a state hides all its outgoing transitions,
-'   Ctrl+Shift+click all its incoming ones. The toolbar
+'   Shift+click a state hides all its incoming transitions,
+'   Ctrl+Shift+click all its outgoing ones. The toolbar
 '   button restores everything hidden.
 ' - Open the flags table (toolbar) and hover a cell:
 '   states sharing that value light up. Try burst_len = 4

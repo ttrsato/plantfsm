@@ -33,8 +33,11 @@ shown as tooltips and an editable matrix.
   "▸ sub-states" marker); Alt+click again expands.
   Shift+click an arc to hide it temporarily (view-only; the
   source is untouched); Shift+click a state hides all its
-  outgoing transitions, Ctrl+Shift+click all its incoming
-  ones. A toolbar button restores everything hidden.
+  incoming transitions, Ctrl+Shift+click all its outgoing
+  ones. A toolbar button restores everything hidden. The
+  flags matrix and the focus table live in a side pane with
+  its own scrolling (drag the divider to resize), so they
+  never cover the diagram.
 - **Light editing** — right-click a state or transition to edit its
   label, comment, colours and line style in place.
 - **Flags (design data)** — a `@startyaml` block in the same `.puml`
