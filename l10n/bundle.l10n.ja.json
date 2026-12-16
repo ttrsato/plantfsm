@@ -64,10 +64,6 @@
   "default": "初期値",
   "Insert": "挿入",
   "Delete": "削除",
-  "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click two states to trace the path between them. Alt+click a composite state to collapse or expand its sub-states.": "状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示、2つの状態を Shift+クリックで経路を追跡、Alt+クリックで複合状態を折り畳み／展開",
-  "Path": "経路",
-  "No path": "経路がありません",
-  "Click the end state": "終点の状態を Shift+クリック",
   "Outgoing transitions": "出ていく遷移",
   "From": "From",
   "To": "To",
@@ -79,5 +75,7 @@
   "Expand sub-states": "サブステートを展開",
   "Priority (number or OTHERS; empty = none)": "優先順位（数値または OTHERS、空欄＝なし）",
   "Move up (renumber priorities)": "上へ（優先順位を振り直す）",
-  "Move down (renumber priorities)": "下へ（優先順位を振り直す）"
+  "Move down (renumber priorities)": "下へ（優先順位を振り直す）",
+  "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its outgoing transitions, Ctrl+Shift+click hides its incoming ones. Alt+click a composite state to collapse or expand its sub-states.": "状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら出力遷移を全部、Ctrl+Shift+クリックなら入力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開",
+  "Restore hidden transitions": "隠した遷移を戻す"
 }

@@ -31,11 +31,10 @@ shown as tooltips and an editable matrix.
   (its sub-states hide and outside transitions re-point at the
   composite; its description area shows a clickable
   "▸ sub-states" marker); Alt+click again expands.
-  Shift+click two states to trace a path between them: a
-  shortest path is painted on the diagram and written out in
-  the status line (Shift+click the end state again to cycle
-  through equally short alternatives; composite states can be
-  endpoints too).
+  Shift+click an arc to hide it temporarily (view-only; the
+  source is untouched); Shift+click a state hides all its
+  outgoing transitions, Ctrl+Shift+click all its incoming
+  ones. A toolbar button restores everything hidden.
 - **Light editing** — right-click a state or transition to edit its
   label, comment, colours and line style in place.
 - **Flags (design data)** — a `@startyaml` block in the same `.puml`

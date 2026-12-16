@@ -11,13 +11,10 @@ const vscode = acquireVsCodeApi();
 // string table predates those keys and the UI would fall back to
 // English even in a Japanese VSCode.
 const JA_FALLBACK = {
-  'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click two states to trace the path between them. Alt+click a composite state to collapse or expand its sub-states.':
-    '状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示、2つの状態を Shift+クリックで経路を追跡、Alt+クリックで複合状態を折り畳み／展開',
+  'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its outgoing transitions, Ctrl+Shift+click hides its incoming ones. Alt+click a composite state to collapse or expand its sub-states.':
+    '状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら出力遷移を全部、Ctrl+Shift+クリックなら入力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開',
   'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.':
     'ラベル非表示（全体表示）。アークにマウスを乗せると条件が出ます。左クリックでジャンプ、右クリックで属性編集',
-  Path: '経路',
-  'No path': '経路がありません',
-  'Click the end state': '終点の状態を Shift+クリック',
   'Outgoing transitions': '出ていく遷移',
   Condition: '条件',
   'No outgoing transitions': '出ていく遷移はありません',
@@ -28,6 +25,7 @@ const JA_FALLBACK = {
   'Priority (number or OTHERS; empty = none)': '優先順位（数値または OTHERS、空欄＝なし）',
   'Move up (renumber priorities)': '上へ（優先順位を振り直す）',
   'Move down (renumber priorities)': '下へ（優先順位を振り直す）',
+  'Restore hidden transitions': '隠した遷移を戻す',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -62,6 +60,22 @@ if (!helpBtn) {
     helpBtn.id = 'help';
     helpBtn.textContent = '?';
     toolbarEl.appendChild(helpBtn);
+  }
+}
+// Restore button for temporarily hidden transitions; shown in
+// the toolbar only while something is hidden.
+let restoreHiddenBtn = null;
+{
+  const toolbarEl = document.getElementById('toolbar');
+  if (toolbarEl) {
+    restoreHiddenBtn = document.createElement('button');
+    restoreHiddenBtn.id = 'restoreHidden';
+    restoreHiddenBtn.style.display = 'none';
+    restoreHiddenBtn.addEventListener('click', () => {
+      hiddenLines.clear();
+      applyHidden();
+    });
+    toolbarEl.appendChild(restoreHiddenBtn);
   }
 }
 const flagsPanelEl = document.getElementById('flagsPanel');
@@ -107,12 +121,6 @@ let focusTarget = null;
 // Source line of the arc highlighted from the focus panel
 // (clicking a row), or null.
 let focusArcLine = null;
-// Path tracing (Shift+click two states): the picked endpoints, the
-// shortest paths between them, and which one is shown.
-let pathStart = null;
-let pathEnd = null;
-let pathList = [];
-let pathIndex = 0;
 
 function isCompositeState(name) {
   if (!name) {
@@ -798,8 +806,6 @@ function restoreEmphasis() {
   clearValueHighlight();
   if (focusTarget) {
     applyFocusStyles();
-  } else if (pathList.length) {
-    applyPathStyles();
   }
   paintFocusArc();
   paintEditorArc();
@@ -888,13 +894,6 @@ function paintFocusArc() {
     p.style.stroke = '#e51400';
     p.style.fill = '#e51400';
   });
-}
-
-function resetPath() {
-  pathStart = null;
-  pathEnd = null;
-  pathList = [];
-  pathIndex = 0;
 }
 
 // While the focus view is up, a table under the status line lists
@@ -1103,7 +1102,7 @@ function renderFocusPanel() {
 let helpVisible = false;
 
 function usageText() {
-  return s('Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click two states to trace the path between them. Alt+click a composite state to collapse or expand its sub-states.');
+  return s('Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its outgoing transitions, Ctrl+Shift+click hides its incoming ones. Alt+click a composite state to collapse or expand its sub-states.');
 }
 
 function restoreStatusHint() {
@@ -1122,7 +1121,6 @@ function toggleFocus(name) {
   if (!name || !(name in currentStates)) {
     return;
   }
-  resetPath();
   focusArcLine = null;
   restoreStatusHint();
   focusTarget = focusTarget === name ? null : name;
@@ -1130,18 +1128,17 @@ function toggleFocus(name) {
   // the text editor (not this webview) has keyboard focus.
   vscode.postMessage({
     type: 'focusActive',
-    active: !!(focusTarget || pathStart),
+    active: !!focusTarget,
   });
   restoreEmphasis();
   renderFocusPanel();
 }
 
 function clearFocus() {
-  if (!focusTarget && !pathStart) {
+  if (!focusTarget) {
     return;
   }
   focusTarget = null;
-  resetPath();
   focusArcLine = null;
   vscode.postMessage({ type: 'focusActive', active: false });
   clearValueHighlight();
@@ -1149,15 +1146,59 @@ function clearFocus() {
   renderFocusPanel();
 }
 
-// ---- Path tracing (Shift+click two states) -------------------------------
-// Shift+click a start state, then an end state: one shortest path
-// between them is painted (states and arcs) and the rest dims; the
-// route is written to the status line. If several shortest paths
-// exist, Shift+clicking the end state again cycles through them.
-// A composite endpoint stands for the composite and all its inner
-// states (the path enters/leaves through whichever inner state
-// fits). Clearing follows the same rules as the focus view:
-// Esc, or clicking anything else. View-only.
+// ---- Temporarily hidden transitions --------------------------------------
+// Shift+click an arc hides it; Shift+click a state hides all its
+// outgoing transitions, Ctrl+Shift+click all its incoming ones.
+// View-only (the source is untouched); the toolbar restore button
+// brings everything back. Hidden lines survive re-renders.
+const hiddenLines = new Set();
+function applyHidden() {
+  outEl.querySelectorAll('g.link').forEach((l) => {
+    const line = Number(l.getAttribute('data-source-line'));
+    l.style.display = hiddenLines.has(line) ? 'none' : '';
+  });
+  if (restoreHiddenBtn) {
+    restoreHiddenBtn.style.display = hiddenLines.size ? '' : 'none';
+    restoreHiddenBtn.textContent =
+      s('Restore hidden transitions') + ' (' + hiddenLines.size + ')';
+  }
+}
+function hideTransitionLines(lines) {
+  let changed = false;
+  lines.forEach((line) => {
+    if (typeof line === 'number' && line >= 0 && !hiddenLines.has(line)) {
+      hiddenLines.add(line);
+      changed = true;
+    }
+  });
+  if (changed) {
+    applyHidden();
+  }
+}
+function hideStateTransitions(name, dir) {
+  const inner = currentCompositeChildren[name]
+    ? descendantsOf(name)
+    : new Set();
+  const lines = (currentEdges || [])
+    .filter((e) => {
+      if (!e.from || !e.to) {
+        return false;
+      }
+      if (dir === 'out') {
+        return (
+          e.from === name ||
+          (inner.has(e.from) && e.to !== name && !inner.has(e.to))
+        );
+      }
+      return (
+        e.to === name ||
+        (inner.has(e.to) && e.from !== name && !inner.has(e.from))
+      );
+    })
+    .map((e) => e.line);
+  hideTransitionLines(lines);
+}
+
 function descendantsOf(name) {
   const out = new Set();
   const walk = (n) => {
@@ -1170,255 +1211,6 @@ function descendantsOf(name) {
   };
   walk(name);
   return out;
-}
-
-function endpointNodes(name) {
-  const set = new Set([name]);
-  descendantsOf(name).forEach((d) => set.add(d));
-  return set;
-}
-
-function computeShortestPaths(start, end) {
-  const starts = endpointNodes(start);
-  const ends = endpointNodes(end);
-  const adj = new Map();
-  const radj = new Map();
-  const push = (m, k, v) => {
-    if (!m.has(k)) {
-      m.set(k, []);
-    }
-    m.get(k).push(v);
-  };
-  (currentEdges || []).forEach((e) => {
-    if (!e.from || !e.to) {
-      return;
-    }
-    push(adj, e.from, { to: e.to, line: e.line });
-    push(radj, e.to, { to: e.from, line: e.line });
-  });
-  const bfs = (seeds, graph) => {
-    const dist = new Map();
-    const queue = [];
-    seeds.forEach((n) => {
-      dist.set(n, 0);
-      queue.push(n);
-    });
-    while (queue.length) {
-      const u = queue.shift();
-      (graph.get(u) || []).forEach((ed) => {
-        if (!dist.has(ed.to)) {
-          dist.set(ed.to, dist.get(u) + 1);
-          queue.push(ed.to);
-        }
-      });
-    }
-    return dist;
-  };
-  const distS = bfs(starts, adj);
-  const distE = bfs(ends, radj);
-  let total = Infinity;
-  ends.forEach((n) => {
-    if (distS.has(n)) {
-      total = Math.min(total, distS.get(n));
-    }
-  });
-  if (!isFinite(total) || total === 0) {
-    return [];
-  }
-  const paths = [];
-  const walk = (u, nodes, lines) => {
-    if (paths.length >= 50) {
-      return;
-    }
-    if (ends.has(u) && nodes.length > 1) {
-      paths.push({ nodes: [...nodes], lines: [...lines] });
-      return;
-    }
-    (adj.get(u) || []).forEach((ed) => {
-      const v = ed.to;
-      if (
-        distS.get(v) === distS.get(u) + 1 &&
-        distS.get(u) + 1 + (distE.has(v) ? distE.get(v) : Infinity) ===
-          total
-      ) {
-        nodes.push(v);
-        lines.push(ed.line);
-        walk(v, nodes, lines);
-        nodes.pop();
-        lines.pop();
-      }
-    });
-  };
-  starts.forEach((s0) => {
-    if (distE.has(s0) && distE.get(s0) === total) {
-      walk(s0, [s0], []);
-    }
-  });
-  return paths;
-}
-
-function pathRouteText(path) {
-  let out = path.nodes[0];
-  path.lines.forEach((ln, i) => {
-    const label = currentLabels[ln];
-    out += label
-      ? ' →(' + label.replace(/\\n/g, ' ') + ') '
-      : ' → ';
-    out += path.nodes[i + 1];
-  });
-  return out;
-}
-
-function showPathStatus() {
-  if (!pathStart) {
-    return;
-  }
-  if (!pathEnd) {
-    statusEl.textContent =
-      s('Path') + ': ' + pathStart + ' → ? (' + s('Click the end state') + ')';
-    return;
-  }
-  if (!pathList.length) {
-    statusEl.textContent = s('No path') + ': ' + pathStart + ' → ' + pathEnd;
-    return;
-  }
-  const head =
-    pathList.length > 1
-      ? s('Path') + ' ' + (pathIndex + 1) + '/' + pathList.length + ': '
-      : s('Path') + ': ';
-  statusEl.textContent = head + pathRouteText(pathList[pathIndex]);
-}
-
-// Paints the given states (amber) and arcs; with dimRest, everything
-// else dims. Used for a full path (dimRest) and for painting just
-// the picked endpoint(s) before a path exists (no dimming).
-function paintPath(nodes, lines, dimRest) {
-  clearAllHovers();
-  const keep = new Set(nodes);
-  const keepLines = new Set(lines);
-  const paintRect = (r) => {
-    saveInlineStyle(r);
-    r.style.stroke = '#e8a33d';
-    r.style.strokeWidth = '3';
-    r.style.fill = 'rgba(255, 170, 0, 0.22)';
-  };
-  const dim = (el) => {
-    saveInlineStyle(el);
-    el.style.opacity = '0.3';
-  };
-  const shortOf = (q) =>
-    q && q.startsWith('.') ? q : (q || '').split('.').pop();
-  const groups = [...outEl.querySelectorAll('g.entity, g.cluster')];
-  const loose = [...outEl.querySelectorAll('[data-loose-state]')];
-  const groupHit = (g) =>
-    keep.has(shortOf(g.getAttribute('data-qualified-name') || ''));
-  const looseHit = (el) => keep.has(el.getAttribute('data-loose-state') || '');
-  const keptGroups = groups.filter(groupHit);
-  const keptLoose = loose.filter(looseHit);
-  const containsKept = (g) =>
-    keptGroups.some((m) => m !== g && g.contains(m)) ||
-    keptLoose.some((el) => g.contains(el));
-  const insideKept = (el) =>
-    keptGroups.some((m) => m === el || m.contains(el));
-  const dimmedGroups = new Set();
-  groups.forEach((g) => {
-    if (keptGroups.includes(g)) {
-      [...g.children].forEach((r) => {
-        if (r.tagName === 'rect' && !r.hasAttribute('data-loose-state')) {
-          paintRect(r);
-        }
-      });
-    } else if (dimRest && !containsKept(g) && !insideKept(g)) {
-      dim(g);
-      dimmedGroups.add(g);
-    }
-  });
-  loose.forEach((el) => {
-    if (keptLoose.includes(el)) {
-      if (el.tagName === 'rect') {
-        paintRect(el);
-      }
-    } else if (insideKept(el)) {
-      // Inside a kept composite: leave as is.
-    } else if (dimRest) {
-      const owner = el.closest('g.entity, g.cluster');
-      if (!owner || !dimmedGroups.has(owner)) {
-        dim(el);
-      }
-    }
-  });
-  outEl.querySelectorAll('g.link').forEach((l) => {
-    if (keepLines.has(Number(l.getAttribute('data-source-line')))) {
-      l.querySelectorAll('path').forEach((p) => {
-        if (!p.classList.contains('hit')) {
-          saveInlineStyle(p);
-          p.style.stroke = '#e8a33d';
-          p.style.strokeWidth = '3';
-        }
-      });
-    } else if (dimRest) {
-      dim(l);
-    }
-  });
-  if (dimRest) {
-    outEl.querySelectorAll('g.start_entity, g.end_entity').forEach((g) => {
-      if (!keep.has(g.getAttribute('data-qualified-name') || '')) {
-        dim(g);
-      }
-    });
-  }
-}
-
-function applyPathStyles() {
-  const path = pathList[pathIndex];
-  if (path) {
-    paintPath(path.nodes, path.lines, true);
-  }
-}
-
-function pathPick(name) {
-  if (!name || !(name in currentStates)) {
-    return;
-  }
-  // Path tracing and the focus view exclude each other.
-  focusTarget = null;
-  focusArcLine = null;
-  renderFocusPanel();
-  if (pathStart && pathEnd && name === pathEnd && pathList.length > 1) {
-    // Cycle through the shortest paths.
-    pathIndex = (pathIndex + 1) % pathList.length;
-    restoreEmphasis();
-    showPathStatus();
-    return;
-  }
-  if (pathStart && !pathEnd && name === pathStart) {
-    clearFocus();
-    return;
-  }
-  if (pathStart && pathEnd) {
-    // A trace is already complete: start a new one from here.
-    resetPath();
-  }
-  if (!pathStart) {
-    pathStart = name;
-    clearValueHighlight();
-    paintPath([name], [], false);
-  } else {
-    pathEnd = name;
-    pathList = computeShortestPaths(pathStart, pathEnd);
-    pathIndex = 0;
-    if (pathList.length) {
-      restoreEmphasis();
-    } else {
-      clearValueHighlight();
-      paintPath([pathStart, pathEnd], [], false);
-    }
-  }
-  showPathStatus();
-  vscode.postMessage({
-    type: 'focusActive',
-    active: !!(focusTarget || pathStart),
-  });
 }
 
 if (flagsPanelEl) {
@@ -1465,11 +1257,7 @@ if (helpBtn) {
   helpBtn.addEventListener('click', () => {
     helpVisible = !helpVisible;
     helpBtn.classList.toggle('active', helpVisible);
-    // While a path trace owns the status line, leave it alone;
-    // the flag takes effect when the trace clears.
-    if (!pathStart) {
-      restoreStatusHint();
-    }
+    restoreStatusHint();
   });
 }
 
@@ -1659,6 +1447,7 @@ async function render(text) {
       outEl.innerHTML = svg;
       wireInteractions();
       wireCollapseMarkers();
+      applyHidden();
       paintEditorArc();
       if (pendingRefocus) {
         const name = pendingRefocus;
@@ -1748,16 +1537,22 @@ function wireInteractions() {
         }
         return;
       }
-      if (
-        ev.shiftKey &&
-        cls !== 'link' &&
-        name &&
-        name !== '.start.' &&
-        name !== '.end.'
-      ) {
+      if (ev.shiftKey && cls === 'link') {
+        // Shift+click an arc hides it temporarily.
         ev.preventDefault();
         ev.stopPropagation();
-        pathPick(name.split('.').pop());
+        hideTransitionLines([line]);
+        return;
+      }
+      if (ev.shiftKey && cls !== 'link' && name) {
+        // Shift+click a state hides its outgoing transitions;
+        // Ctrl+Shift+click hides its incoming ones.
+        ev.preventDefault();
+        ev.stopPropagation();
+        hideStateTransitions(
+          name.startsWith('.') ? name : name.split('.').pop(),
+          ev.ctrlKey ? 'in' : 'out'
+        );
         return;
       }
       if (
@@ -1772,11 +1567,11 @@ function wireInteractions() {
         toggleFocus(name.split('.').pop());
         return;
       }
-      if (focusTarget || pathStart) {
-        // While the focus view or a path trace is up, clicking
-        // anything other than the focused state itself — another
-        // state, its parent, an arc — just clears it (the click
-        // is consumed, no jump). Clicking the focused state
+      if (focusTarget) {
+        // While the focus view is up, clicking anything other
+        // than the focused state itself — another state, its
+        // parent, an arc — just clears it (the click is
+        // consumed, no jump). Clicking the focused state
         // itself jumps as usual.
         const clicked =
           cls === 'link' || !name ? null : name.split('.').pop();
@@ -1791,6 +1586,13 @@ function wireInteractions() {
     });
     g.addEventListener('contextmenu', (ev) => {
       // macOS delivers Ctrl+click as contextmenu: focus, not edit.
+      // Ctrl+Shift+click (hide incoming) arrives the same way.
+      if (ev.ctrlKey && ev.shiftKey && cls !== 'link' && name) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        hideStateTransitions(name.startsWith('.') ? name : name.split('.').pop(), 'in');
+        return;
+      }
       if (
         ev.ctrlKey &&
         cls !== 'link' &&
@@ -2021,11 +1823,16 @@ function wireLooseStates() {
         return;
       }
       if (ev.type === 'click' && ev.shiftKey) {
-        pathPick(name);
+        // Shift+click hides outgoing, Ctrl+Shift+click incoming.
+        hideStateTransitions(name, ev.ctrlKey ? 'in' : 'out');
         return;
       }
       if (ev.type === 'click' && ev.ctrlKey) {
         toggleFocus(name);
+        return;
+      }
+      if (ev.type === 'contextmenu' && ev.ctrlKey && ev.shiftKey) {
+        hideStateTransitions(name, 'in');
         return;
       }
       if (ev.type === 'contextmenu' && ev.ctrlKey) {
@@ -2035,7 +1842,7 @@ function wireLooseStates() {
       }
       if (
         ev.type === 'click' &&
-        (focusTarget || pathStart) &&
+        focusTarget &&
         name !== focusTarget
       ) {
         // Same rule as for grouped states: clicking anything but
@@ -2120,7 +1927,7 @@ document.addEventListener('keydown', (ev) => {
   }
   if (editorEl.style.display === 'block') {
     editorEl.style.display = 'none';
-  } else if (focusTarget || pathStart) {
+  } else if (focusTarget) {
     clearFocus();
   }
 });
@@ -2675,14 +2482,13 @@ window.addEventListener('message', (ev) => {
     // A renumber write-back keeps the focus (and panel) alive
     // across the re-render it triggers.
     const keepFocus = pendingRefocus && focusTarget === pendingRefocus;
-    if ((focusTarget || pathStart) && !keepFocus) {
+    if (focusTarget && !keepFocus) {
       vscode.postMessage({ type: 'focusActive', active: false });
     }
     if (!keepFocus) {
       focusTarget = null;
       focusArcLine = null;
     }
-    resetPath();
     renumberPending = false;
     renderFocusPanel();
     if (toggleFlagsBtn) {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.0
+
+- Path tracing (Shift+click two states) removed.
+- Temporarily hide transitions (view-only, source untouched):
+  Shift+click an arc hides it; Shift+click a state hides all
+  its outgoing transitions, Ctrl+Shift+click all its incoming
+  ones. A toolbar button ("Restore hidden transitions (n)")
+  brings everything back.
+
 ## 0.20.5
 
 - Focus panel: outgoing transitions are listed in priority
