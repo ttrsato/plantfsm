@@ -180,6 +180,45 @@ function stateTooltipText(name) {
   return parts.join('\n');
 }
 
+// While a state is hovered in the diagram (its flags tooltip is
+// up), spotlight its row in the flags matrix too, when the panel
+// is open. The style is injected here so it works even when the
+// host page predates the rule.
+let matrixRowEl = null;
+if (flagsPanelEl) {
+  const st = document.createElement('style');
+  st.textContent =
+    '#flagsPanel tr.rowhl > th, #flagsPanel tr.rowhl > td ' +
+    '{ background: rgba(232, 163, 61, 0.28) !important; }';
+  document.head.appendChild(st);
+}
+function matrixRowHighlight(name, on) {
+  if (!flagsPanelEl) {
+    return;
+  }
+  if (on) {
+    if (flagsPanelEl.style.display === 'none') {
+      return;
+    }
+    const row = flagsPanelEl.querySelector(
+      'tr[data-state="' + CSS.escape(name) + '"]'
+    );
+    if (matrixRowEl && matrixRowEl !== row) {
+      matrixRowEl.classList.remove('rowhl');
+    }
+    matrixRowEl = row;
+    if (row) {
+      row.classList.add('rowhl');
+    }
+  } else if (
+    matrixRowEl &&
+    matrixRowEl.getAttribute('data-state') === name
+  ) {
+    matrixRowEl.classList.remove('rowhl');
+    matrixRowEl = null;
+  }
+}
+
 function renderFlagsPanel() {
   if (!flagsPanelEl) {
     return;
@@ -224,7 +263,7 @@ function renderFlagsPanel() {
   html += '</tr>';
   names.forEach((n) => {
     const rec = flagsRecordFor(n) || {};
-    html += '<tr><th>' + escapeHtml(n) + '</th>';
+    html += '<tr data-state="' + escapeHtml(n) + '"><th>' + escapeHtml(n) + '</th>';
     if (isCompositeState(n)) {
       // Parent states have no settings: blank, non-editable cells.
       flags.forEach(() => {
@@ -1676,7 +1715,10 @@ function wireInteractions() {
           r.style.strokeWidth = on ? '2' : '';
         });
       };
-      hoverClearers.push(() => setHi(false));
+      hoverClearers.push(() => {
+        setHi(false);
+        matrixRowHighlight(short, false);
+      });
       // Both events: 'mouseover' catches moves onto inner states
       // (whose mousemove is stopped for their tooltips), 'mousemove'
       // re-checks the name band while moving inside the state's own
@@ -1687,15 +1729,19 @@ function wireInteractions() {
           tgt.closest && tgt.closest('g.link, g.entity, g.cluster');
         const overLoose =
           tgt.hasAttribute && tgt.hasAttribute('data-loose-state');
-        setHi(
+        const on =
           (!innerGroup || innerGroup === g) &&
-            !overLoose &&
-            (!bandRestricted || inNameBand(ev))
-        );
+          !overLoose &&
+          (!bandRestricted || inNameBand(ev));
+        setHi(on);
+        matrixRowHighlight(short, on);
       };
       g.addEventListener('mouseover', hiCheck);
       g.addEventListener('mousemove', hiCheck);
-      g.addEventListener('mouseleave', () => setHi(false));
+      g.addEventListener('mouseleave', () => {
+        setHi(false);
+        matrixRowHighlight(short, false);
+      });
       if (stateTooltipText(short)) {
         g.addEventListener('mousemove', (ev) => {
           // Hovers over a nested link or subgroup belong to that
@@ -1851,6 +1897,7 @@ function wireLooseStates() {
       const origStroke = rect.getAttribute('stroke');
       const origWidth = rect.getAttribute('stroke-width');
       const hi = () => {
+        matrixRowHighlight(name, true);
         if (valueHiSaved.has(rect)) {
           return; // an emphasis (focus / spotlight) owns this rect
         }
@@ -1858,6 +1905,7 @@ function wireLooseStates() {
         rect.setAttribute('stroke-width', '2');
       };
       const lo = () => {
+        matrixRowHighlight(name, false);
         if (valueHiSaved.has(rect)) {
           return;
         }

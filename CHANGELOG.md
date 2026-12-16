@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.2
+
+- Hovering a state in the diagram now also spotlights its row
+  in the flags matrix while the panel is open, complementing
+  the existing matrix-to-diagram value spotlight.
+
 ## 0.20.1
 
 - The state edit form now has a Collapse / Expand sub-states
