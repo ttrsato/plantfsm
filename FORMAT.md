@@ -240,7 +240,42 @@ and is never rewritten; nested maps and lists are safe here.
 Tools that generate RTL or documentation from the file read
 the definitions from this one place.
 
-### 2.5 What the viewer does with this data
+### 2.5 Transition-condition aliases: the `aliases:` section
+
+An optional top-level `aliases:` section maps short labels to
+display strings, so transition conditions in the diagram can
+stay short:
+
+```yaml
+aliases:
+  cond_a: "cnt == 8'd255"
+  cond_b: "x > 3"
+```
+
+Write the label in the transition condition
+(`Idle --> Run : cond_a`); hovering the arc shows the
+condition with each label occurrence replaced by its
+definition. The diagram text itself is unchanged.
+
+The special key `FILE` points at an external file holding
+more definitions as a bare label map (no `aliases:` wrapper):
+
+```yaml
+aliases:
+  FILE: defs/aliases.yaml
+```
+
+```yaml
+# defs/aliases.yaml
+cond_c: "fifo_empty && !rst_n"
+```
+
+The path is relative to the `.puml` file's location, or
+absolute. Inline definitions win over the file's on a clash.
+The viewer watches the file, so editing it refreshes the
+preview.
+
+### 2.6 What the viewer does with this data
 
 - Hovering a state shows its effective flag values (own value, else
   the flag's default).

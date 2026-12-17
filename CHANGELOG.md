@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.24.0
+
+- Transition-condition aliases: an optional `aliases:` section
+  in `@startyaml` maps labels to display strings; hovering an
+  arc shows the condition with labels replaced by their
+  definitions. `FILE: <path>` loads more definitions from an
+  external file (relative to the `.puml` file, or absolute;
+  watched for changes; inline definitions win).
+
 ## 0.23.1
 
 - Focus-area zoom is reachable: an expand button in the focus

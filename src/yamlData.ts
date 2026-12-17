@@ -777,3 +777,55 @@ export function planDefaultValueEdit(
   }
   return planFlagsSection(text, data.flags, defaults, data.flagAttrs, paths);
 }
+
+// ---- Aliases ---------------------------------------------------------------
+// An optional `aliases:` section maps short labels to display
+// strings. Hovering a transition arc shows the condition with
+// label occurrences replaced by their definitions. The special
+// key FILE points at an external file (path relative to the
+// .puml file, or absolute) whose content is a bare label map:
+//   label1: "<any strings>"
+//   label2: "<any strings>"
+export interface AliasesData {
+  aliases: Record<string, string>;
+  file?: string;
+}
+
+function stringEntries(node: Node | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (node && typeof node === 'object' && !Array.isArray(node)) {
+    for (const [k, v] of Object.entries(node)) {
+      if (typeof v === 'string') {
+        out[k] = v;
+      }
+    }
+  }
+  return out;
+}
+
+export function parseAliases(body: string): AliasesData {
+  try {
+    const root = parseSubset(body);
+    if (typeof root !== 'object' || Array.isArray(root)) {
+      return { aliases: {} };
+    }
+    const entries = stringEntries(root['aliases']);
+    const file = entries['FILE'];
+    delete entries['FILE'];
+    return { aliases: entries, file };
+  } catch {
+    return { aliases: {} };
+  }
+}
+
+export function parseAliasFile(text: string): Record<string, string> {
+  try {
+    const root = parseSubset(text);
+    if (typeof root !== 'object' || Array.isArray(root)) {
+      return {};
+    }
+    return stringEntries(root);
+  } catch {
+    return {};
+  }
+}

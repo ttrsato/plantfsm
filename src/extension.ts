@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
+import * as fs from 'fs';
 import { extractLabels } from './labels';
 import {
   computeStateLines,
@@ -11,6 +12,8 @@ import {
 import {
   blankYamlBlock,
   extractYamlBlock,
+  parseAliases,
+  parseAliasFile,
   parseFlagsData,
   parseSectionPath,
   DEFAULT_SECTION_PATHS,
@@ -61,6 +64,11 @@ const timers = new Map<string, NodeJS.Timeout>();
 const labelVisibility = new Map<string, boolean>();
 const commentVisibility = new Map<string, boolean>();
 const collapseState = new Map<string, Set<string>>();
+const aliasWatchers = new Map<
+  string,
+  { filePath: string; watcher: vscode.FileSystemWatcher }
+>();
+const warnedAliasFiles = new Set<string>();
 const hiddenLinesState = new Map<string, Set<number>>();
 const ensuring = new Set<string>();
 let prefStore: vscode.Memento | undefined;
@@ -306,6 +314,8 @@ function openPreview(context: vscode.ExtensionContext, document: vscode.TextDocu
     commentVisibility.delete(key);
     collapseState.delete(key);
     hiddenLinesState.delete(key);
+    aliasWatchers.get(key)?.watcher.dispose();
+    aliasWatchers.delete(key);
   });
 
   void ensureHideEmptyDescription(document);
@@ -609,6 +619,58 @@ async function applyAttributeEdit(document: vscode.TextDocument, msg: any) {
   await vscode.workspace.applyEdit(edit);
 }
 
+// Inline aliases plus the optional FILE of alias definitions
+// (path relative to the .puml file, or absolute). Inline
+// definitions win over the file's. The file is watched so
+// editing it refreshes the preview.
+function resolveAliases(
+  document: vscode.TextDocument,
+  yamlBody: string | undefined
+): Record<string, string> {
+  const key = document.uri.toString();
+  const parsed = yamlBody ? parseAliases(yamlBody) : { aliases: {} };
+  let filePath: string | undefined;
+  if (parsed.file) {
+    filePath = path.isAbsolute(parsed.file)
+      ? parsed.file
+      : path.join(path.dirname(document.uri.fsPath), parsed.file);
+  }
+  const existing = aliasWatchers.get(key);
+  if (existing?.filePath !== filePath) {
+    existing?.watcher.dispose();
+    aliasWatchers.delete(key);
+    if (filePath) {
+      const watcher = vscode.workspace.createFileSystemWatcher(
+        new vscode.RelativePattern(
+          path.dirname(filePath),
+          path.basename(filePath)
+        )
+      );
+      const refresh = () => sendUpdate(document);
+      watcher.onDidChange(refresh);
+      watcher.onDidCreate(refresh);
+      watcher.onDidDelete(refresh);
+      aliasWatchers.set(key, { filePath, watcher });
+    }
+  }
+  if (!filePath) {
+    return parsed.aliases;
+  }
+  try {
+    const fromFile = parseAliasFile(fs.readFileSync(filePath, 'utf8'));
+    warnedAliasFiles.delete(filePath);
+    return { ...fromFile, ...parsed.aliases };
+  } catch {
+    if (!warnedAliasFiles.has(filePath)) {
+      warnedAliasFiles.add(filePath);
+      void vscode.window.showWarningMessage(
+        `PlantFSM: cannot read alias file ${filePath}`
+      );
+    }
+    return parsed.aliases;
+  }
+}
+
 function sendUpdate(document: vscode.TextDocument) {
   const key = document.uri.toString();
   const panel = panels.get(key);
@@ -619,6 +681,7 @@ function sendUpdate(document: vscode.TextDocument) {
     const renderBase = blankYamlBlock(original);
     const yamlBlock = extractYamlBlock(original);
     const flagsData = yamlBlock ? parseFlagsData(yamlBlock.body, sectionPathsFor(document)) : null;
+    const aliases = resolveAliases(document, yamlBlock?.body);
     const collapsed = collapseState.get(key) ?? new Set<string>();
     const hidden = hiddenLinesState.get(key) ?? new Set<number>();
     const displayBase = blankLines(
@@ -645,6 +708,7 @@ function sendUpdate(document: vscode.TextDocument) {
       prefs: currentPrefs(),
       strings: webviewStrings(),
       flagsData,
+      aliases,
       composites: computeCompositeStates(renderBase),
       compositeChildren: computeCompositeChildren(renderBase),
       edges: computeEdges(renderBase),

@@ -333,6 +333,29 @@ if (splitterEl) {
 
 // ---- Flags (@startyaml data) -------------------------------------------
 let currentFlags = null;
+// Transition-condition aliases from the @startyaml `aliases:`
+// section (plus its optional FILE): hovering an arc shows the
+// condition with label occurrences replaced by definitions.
+let currentAliases = {};
+let aliasRegex = null;
+function setAliases(map) {
+  currentAliases = map || {};
+  const labels = Object.keys(currentAliases)
+    .filter((k) => k.length)
+    .sort((a, b) => b.length - a.length);
+  aliasRegex = labels.length
+    ? new RegExp(
+        labels.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
+        'g'
+      )
+    : null;
+}
+function expandAliases(text) {
+  if (!aliasRegex || !text) {
+    return text;
+  }
+  return text.replace(aliasRegex, (m) => currentAliases[m]);
+}
 let flagsPanelVisible = false;
 // Composite (parent) states carry no flag values of their own; only
 // leaf states do. Names are short names, as in currentStates.
@@ -2093,7 +2116,11 @@ function wireInteractions() {
           ev.stopPropagation();
           // Always pop the label on arc hover, whether labels are
           // currently shown or hidden.
-          showTooltip(label.replace(/\\n/g, '\n'), ev.clientX, ev.clientY);
+          showTooltip(
+            expandAliases(label.replace(/\\n/g, '\n')),
+            ev.clientX,
+            ev.clientY
+          );
         });
         g.addEventListener('mouseleave', hideTooltip);
       }
@@ -2958,6 +2985,7 @@ window.addEventListener('message', (ev) => {
       STR = msg.strings;
     }
     currentFlags = msg.flagsData || null;
+    setAliases(msg.aliases);
     currentComposites = new Set(msg.composites || []);
     currentCollapsed = new Set(msg.collapsed || []);
     currentEdges = msg.edges || [];

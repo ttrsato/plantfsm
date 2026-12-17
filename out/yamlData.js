@@ -28,6 +28,8 @@ exports.planRenameFlag = planRenameFlag;
 exports.planInsertFlag = planInsertFlag;
 exports.planDeleteFlag = planDeleteFlag;
 exports.planDefaultValueEdit = planDefaultValueEdit;
+exports.parseAliases = parseAliases;
+exports.parseAliasFile = parseAliasFile;
 exports.DEFAULT_SECTION_PATHS = {
     flags: ['flags'],
     states: ['states'],
@@ -653,5 +655,43 @@ function planDefaultValueEdit(text, flag, value, paths = exports.DEFAULT_SECTION
         delete defaults[flag];
     }
     return planFlagsSection(text, data.flags, defaults, data.flagAttrs, paths);
+}
+function stringEntries(node) {
+    const out = {};
+    if (node && typeof node === 'object' && !Array.isArray(node)) {
+        for (const [k, v] of Object.entries(node)) {
+            if (typeof v === 'string') {
+                out[k] = v;
+            }
+        }
+    }
+    return out;
+}
+function parseAliases(body) {
+    try {
+        const root = parseSubset(body);
+        if (typeof root !== 'object' || Array.isArray(root)) {
+            return { aliases: {} };
+        }
+        const entries = stringEntries(root['aliases']);
+        const file = entries['FILE'];
+        delete entries['FILE'];
+        return { aliases: entries, file };
+    }
+    catch {
+        return { aliases: {} };
+    }
+}
+function parseAliasFile(text) {
+    try {
+        const root = parseSubset(text);
+        if (typeof root !== 'object' || Array.isArray(root)) {
+            return {};
+        }
+        return stringEntries(root);
+    }
+    catch {
+        return {};
+    }
 }
 //# sourceMappingURL=yamlData.js.map
