@@ -95,5 +95,6 @@
   "Prev (inner)": "Prev（内側）",
   "Next (inner)": "Next（内側）",
   "Double-click to focus this state": "ダブルクリックでこのステートにフォーカス",
-  "Zoom to focused area": "フォーカス範囲に拡大表示"
+  "Zoom to focused area": "フォーカス範囲に拡大表示",
+  "Expand aliases": "エイリアスを展開"
 }

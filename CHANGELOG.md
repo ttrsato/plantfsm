@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.1
+
+- Focus table: an `alias` toggle button in the panel title
+  switches Condition cells between raw labels and expanded
+  alias definitions (shown only when aliases are defined).
+
 ## 0.24.0
 
 - Transition-condition aliases: an optional `aliases:` section

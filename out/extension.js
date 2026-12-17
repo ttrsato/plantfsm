@@ -68,6 +68,7 @@ const WEBVIEW_KEYS = [
     'Next (inner)',
     'Double-click to focus this state',
     'Zoom to focused area',
+    'Expand aliases',
     'Split: side',
     'Split: bottom',
     'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.',

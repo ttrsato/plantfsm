@@ -40,6 +40,7 @@ const JA_FALLBACK = {
   'Next (inner)': 'Next（内側）',
   'Double-click to focus this state': 'ダブルクリックでこのステートにフォーカス',
   'Zoom to focused area': 'フォーカス範囲に拡大表示',
+  'Expand aliases': 'エイリアスを展開',
   'Split: side': '分割: 左右',
   'Split: bottom': '分割: 上下',
 };
@@ -350,6 +351,7 @@ function setAliases(map) {
       )
     : null;
 }
+let aliasExpandInTable = false;
 function expandAliases(text) {
   if (!aliasRegex || !text) {
     return text;
@@ -1275,6 +1277,24 @@ function renderFocusPanel() {
     focusFit();
   });
   title.appendChild(expandBtn);
+  if (aliasRegex) {
+    const aliasBtn = document.createElement('button');
+    aliasBtn.textContent = 'alias';
+    aliasBtn.title = s('Expand aliases');
+    aliasBtn.setAttribute('aria-label', aliasBtn.title);
+    aliasBtn.style.cssText =
+      'margin-left:6px;padding:1px 8px;font-size:11px;cursor:pointer;' +
+      'background:transparent;color:inherit;' +
+      'border:1px solid var(--vscode-panel-border,#888);border-radius:3px;' +
+      (aliasExpandInTable
+        ? 'outline:2px solid var(--vscode-focusBorder,#007fd4);outline-offset:-2px;'
+        : '');
+    aliasBtn.addEventListener('click', () => {
+      aliasExpandInTable = !aliasExpandInTable;
+      renderFocusPanel();
+    });
+    title.appendChild(aliasBtn);
+  }
   focusPanelEl.appendChild(title);
   if (!rows.length) {
     const none = document.createElement('div');
@@ -1317,7 +1337,11 @@ function renderFocusPanel() {
       const tdCond = document.createElement('td');
       tdCond.className = 'cond';
       const label = currentLabels[e.line];
-      tdCond.textContent = label ? label.replace(/\\n/g, '\n') : '–';
+      tdCond.textContent = label
+        ? (aliasExpandInTable
+            ? expandAliases(label.replace(/\\n/g, '\n'))
+            : label.replace(/\\n/g, '\n'))
+        : '–';
       tr.appendChild(tdCond);
       if (focusDir === 'out') {
       const tdMove = document.createElement('td');
