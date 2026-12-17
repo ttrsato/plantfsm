@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.1
+
+- Focus-area zoom is reachable: an expand button in the focus
+  panel title, and becoming focused pulls keyboard focus back
+  to the preview so `f` works instead of typing into the
+  editor.
+
 ## 0.23.0
 
 - Focus table wording: From/To became Prev/Next (columns,

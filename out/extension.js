@@ -64,6 +64,7 @@ const WEBVIEW_KEYS = [
     'Prev (inner)',
     'Next (inner)',
     'Double-click to focus this state',
+    'Zoom to focused area',
     'Split: side',
     'Split: bottom',
     'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.',
@@ -355,6 +356,9 @@ function openPreview(context, document) {
         }
         else if (msg.type === 'focusActive') {
             void vscode.commands.executeCommand('setContext', 'plantfsm.focusActive', !!msg.active);
+            if (msg.active) {
+                panel.reveal(panel.viewColumn, false);
+            }
         }
         else if (msg.type === 'ready') {
             // A fresh webview starts with nothing hidden.

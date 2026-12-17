@@ -39,6 +39,7 @@ const JA_FALLBACK = {
   'Prev (inner)': 'Prev（内側）',
   'Next (inner)': 'Next（内側）',
   'Double-click to focus this state': 'ダブルクリックでこのステートにフォーカス',
+  'Zoom to focused area': 'フォーカス範囲に拡大表示',
   'Split: side': '分割: 左右',
   'Split: bottom': '分割: 上下',
 };
@@ -91,6 +92,9 @@ const ICONS = {
     '<rect x="2" y="3" width="12" height="10" rx="1"/>' +
       '<rect x="9.5" y="3" width="4.5" height="10" fill="currentColor" stroke="none" opacity="0.45"/>' +
       '<path d="M9.5 3v10"/>'
+  ),
+  expand: ICON(
+    '<path d="M6 2.5H2.5V6M10 2.5h3.5V6M13.5 10v3.5H10M2.5 10v3.5H6"/>'
   ),
   splitBottom: ICON(
     '<rect x="2" y="3" width="12" height="10" rx="1"/>' +
@@ -171,7 +175,8 @@ if (!focusPanelEl) {
     '#toolbar{display:flex;align-items:center;gap:6px}' +
     '#toolbar #help{margin-left:auto}' +
     '#toolbar.splitOn #layoutToggle{margin-left:auto}' +
-    '#toolbar.splitOn #help{margin-left:0}';
+    '#toolbar.splitOn #help{margin-left:0}' +
+    '#focusPanel .fpTitle button svg{width:14px;height:14px;vertical-align:-2px}';
   document.head.appendChild(style);
 }
 
@@ -1235,6 +1240,18 @@ function renderFocusPanel() {
     renderFocusPanel();
   });
   title.appendChild(dirBtn);
+  const expandBtn = document.createElement('button');
+  expandBtn.innerHTML = ICONS.expand;
+  expandBtn.title = s('Zoom to focused area');
+  expandBtn.setAttribute('aria-label', expandBtn.title);
+  expandBtn.style.cssText =
+    'margin-left:6px;padding:1px 6px;cursor:pointer;vertical-align:-2px;' +
+    'background:transparent;color:inherit;' +
+    'border:1px solid var(--vscode-panel-border,#888);border-radius:3px;';
+  expandBtn.addEventListener('click', () => {
+    focusFit();
+  });
+  title.appendChild(expandBtn);
   focusPanelEl.appendChild(title);
   if (!rows.length) {
     const none = document.createElement('div');
