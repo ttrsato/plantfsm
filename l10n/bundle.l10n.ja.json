@@ -83,5 +83,16 @@
   "Show incoming": "入力側を表示",
   "Show outgoing": "出力側を表示",
   "Split: side": "分割: 左右",
-  "Split: bottom": "分割: 上下"
+  "Split: bottom": "分割: 上下",
+  "Next transitions": "Next への遷移",
+  "Prev transitions": "Prev からの遷移",
+  "Show next": "Next を表示",
+  "Show prev": "Prev を表示",
+  "No next transitions": "Next への遷移はありません",
+  "No prev transitions": "Prev からの遷移はありません",
+  "Prev": "Prev",
+  "Next": "Next",
+  "Prev (inner)": "Prev（内側）",
+  "Next (inner)": "Next（内側）",
+  "Double-click to focus this state": "ダブルクリックでこのステートにフォーカス"
 }

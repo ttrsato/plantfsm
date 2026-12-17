@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.0
+
+- Focus table wording: From/To became Prev/Next (columns,
+  title, direction button; inner endpoints marked "(inner)").
+- Double-click a state in the focus table to move focus to it.
+- While focused, `f` zooms to fit the highlighted states and
+  transitions instead of the whole diagram.
+
 ## 0.22.6
 
 - Flags button icon is now a flag.

@@ -83,5 +83,16 @@
   "Show incoming": "Show incoming",
   "Show outgoing": "Show outgoing",
   "Split: side": "Split: side",
-  "Split: bottom": "Split: bottom"
+  "Split: bottom": "Split: bottom",
+  "Next transitions": "Next transitions",
+  "Prev transitions": "Prev transitions",
+  "Show next": "Show next",
+  "Show prev": "Show prev",
+  "No next transitions": "No next transitions",
+  "No prev transitions": "No prev transitions",
+  "Prev": "Prev",
+  "Next": "Next",
+  "Prev (inner)": "Prev (inner)",
+  "Next (inner)": "Next (inner)",
+  "Double-click to focus this state": "Double-click to focus this state"
 }

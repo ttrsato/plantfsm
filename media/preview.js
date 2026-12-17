@@ -30,6 +30,15 @@ const JA_FALLBACK = {
   'No incoming transitions': '入ってくる遷移はありません',
   'Show incoming': '入力側を表示',
   'Show outgoing': '出力側を表示',
+  'Next transitions': 'Next への遷移',
+  'Prev transitions': 'Prev からの遷移',
+  'Show next': 'Next を表示',
+  'Show prev': 'Prev を表示',
+  'No next transitions': 'Next への遷移はありません',
+  'No prev transitions': 'Prev からの遷移はありません',
+  'Prev (inner)': 'Prev（内側）',
+  'Next (inner)': 'Next（内側）',
+  'Double-click to focus this state': 'ダブルクリックでこのステートにフォーカス',
   'Split: side': '分割: 左右',
   'Split: bottom': '分割: 上下',
 };
@@ -1214,9 +1223,9 @@ function renderFocusPanel() {
   title.textContent =
     focusTarget +
     ': ' +
-    s(focusDir === 'out' ? 'Outgoing transitions' : 'Incoming transitions');
+    s(focusDir === 'out' ? 'Next transitions' : 'Prev transitions');
   const dirBtn = document.createElement('button');
-  dirBtn.textContent = s(focusDir === 'out' ? 'Show incoming' : 'Show outgoing');
+  dirBtn.textContent = s(focusDir === 'out' ? 'Show prev' : 'Show next');
   dirBtn.style.cssText =
     'margin-left:10px;padding:1px 8px;font-size:11px;cursor:pointer;' +
     'background:transparent;color:inherit;' +
@@ -1232,8 +1241,8 @@ function renderFocusPanel() {
     none.className = 'none';
     none.textContent = s(
       focusDir === 'out'
-        ? 'No outgoing transitions'
-        : 'No incoming transitions'
+        ? 'No next transitions'
+        : 'No prev transitions'
     );
     focusPanelEl.appendChild(none);
   } else {
@@ -1241,8 +1250,8 @@ function renderFocusPanel() {
     const thead = document.createElement('thead');
     const htr = document.createElement('tr');
     [
-      ...(showFrom ? [s('From')] : []),
-      ...(showTo ? [s('To')] : []),
+      ...(showFrom ? [s(focusDir === 'in' ? 'Prev' : 'Prev (inner)')] : []),
+      ...(showTo ? [s(focusDir === 'out' ? 'Next' : 'Next (inner)')] : []),
       s('Condition'),
       ...(focusDir === 'out' ? [''] : []),
     ].forEach((h) => {
@@ -1341,6 +1350,10 @@ function renderFocusPanel() {
         restoreEmphasis();
         renderFocusPanel();
       });
+      tr.title = s('Double-click to focus this state');
+      tr.addEventListener('dblclick', () => {
+        focusTo(focusDir === 'out' ? e.to : e.from);
+      });
       tr.addEventListener('contextmenu', (ev) => {
         // Same as right-clicking the arc itself: open the
         // attribute editor for this transition.
@@ -1413,6 +1426,27 @@ function toggleFocus(name) {
     type: 'focusActive',
     active: !!focusTarget,
   });
+  restoreEmphasis();
+  renderFocusPanel();
+}
+
+// Move focus straight to a state (focus-table double-click).
+function focusTo(name) {
+  if (
+    !name ||
+    !(name in currentStates) ||
+    name === focusTarget ||
+    editorOpen()
+  ) {
+    return;
+  }
+  if (flagsPanelVisible) {
+    setFlagsVisible(false);
+  }
+  focusTarget = name;
+  focusArcLine = null;
+  restoreStatusHint();
+  vscode.postMessage({ type: 'focusActive', active: true });
   restoreEmphasis();
   renderFocusPanel();
 }
@@ -1640,6 +1674,75 @@ function applyZoom() {
   }
 }
 
+// Zoom so the focus-highlighted area (undimmed states and
+// transitions) fills the diagram pane.
+function focusFit() {
+  const svg = outEl.querySelector('svg');
+  if (!svg || !diagramPaneEl) {
+    return false;
+  }
+  let x1 = Infinity;
+  let y1 = Infinity;
+  let x2 = -Infinity;
+  let y2 = -Infinity;
+  let found = false;
+  svg
+    .querySelectorAll(
+      'g.entity, g.cluster, g.link, g.start_entity, g.end_entity, [data-loose-state]'
+    )
+    .forEach((el) => {
+      if (el.style.opacity === '0.3') {
+        return;
+      }
+      let p = el.parentElement;
+      while (p && p !== svg) {
+        if (p.style && p.style.opacity === '0.3') {
+          return;
+        }
+        p = p.parentElement;
+      }
+      try {
+        const b = el.getBBox();
+        if (!b.width && !b.height) {
+          return;
+        }
+        x1 = Math.min(x1, b.x);
+        y1 = Math.min(y1, b.y);
+        x2 = Math.max(x2, b.x + b.width);
+        y2 = Math.max(y2, b.y + b.height);
+        found = true;
+      } catch (e) {
+        // not rendered; skip
+      }
+    });
+  if (!found) {
+    return false;
+  }
+  const pad = 24;
+  const bw = x2 - x1 + pad * 2;
+  const bh = y2 - y1 + pad * 2;
+  const availW = Math.max(50, diagramPaneEl.clientWidth - 16);
+  const availH = Math.max(50, diagramPaneEl.clientHeight - 16);
+  zoomMode = 'manual';
+  zoomScale = Math.min(
+    5,
+    Math.max(0.05, Math.min(availW / bw, availH / bh))
+  );
+  applyZoom();
+  const vb = svg.viewBox && svg.viewBox.baseVal;
+  const svgRect = svg.getBoundingClientRect();
+  const paneRect = diagramPaneEl.getBoundingClientRect();
+  const ratio =
+    vb && vb.width ? svgRect.width / vb.width : zoomScale;
+  const cx = (x1 + x2) / 2 - (vb ? vb.x : 0);
+  const cy = (y1 + y2) / 2 - (vb ? vb.y : 0);
+  diagramPaneEl.scrollLeft +=
+    svgRect.left - paneRect.left + cx * ratio - paneRect.width / 2;
+  diagramPaneEl.scrollTop +=
+    svgRect.top - paneRect.top + cy * ratio - paneRect.height / 2;
+  return true;
+}
+
 if (zoomInBtn) {
   zoomInBtn.addEventListener('click', () => {
     zoomMode = 'manual';
@@ -1672,6 +1775,9 @@ window.addEventListener('resize', () => {
     ) {
       const tag = (ev.target && ev.target.tagName) || '';
       if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        if (focusTarget && focusFit()) {
+          return;
+        }
         zoomMode = 'fit';
         applyZoom();
       }
