@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.2
+
+- Jump-to-line (diagram click, focus-table row click) reveals
+  the editor in its existing group without taking keyboard
+  focus, so editor group widths no longer change.
+
 ## 0.24.1
 
 - Focus table: an `alias` toggle button in the panel title

@@ -446,7 +446,16 @@ function openPreview(context: vscode.ExtensionContext, document: vscode.TextDocu
       sendUpdate(document);
     } else if (msg.type === 'jump' && typeof msg.line === 'number') {
       const doc = await vscode.workspace.openTextDocument(document.uri);
-      const editor = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+      // Reveal in the editor's existing group without taking
+      // keyboard focus: showing + focusing resized the editor
+      // groups (code window grew, preview shrank) on row clicks.
+      const existing = vscode.window.visibleTextEditors.find(
+        (e) => e.document.uri.toString() === document.uri.toString()
+      );
+      const editor = await vscode.window.showTextDocument(doc, {
+        viewColumn: existing?.viewColumn ?? vscode.ViewColumn.One,
+        preserveFocus: true,
+      });
       const line = Math.max(0, Math.min(msg.line, doc.lineCount - 1));
       const pos = new vscode.Position(line, 0);
       editor.selection = new vscode.Selection(pos, pos);
