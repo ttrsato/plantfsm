@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0
+
+- Built-in PlantUML language support: syntax highlighting
+  (state-diagram focused TextMate grammar; the `@startyaml`
+  block embeds YAML highlighting) and snippets (`puml`,
+  `state`, `composite`, `trans`, `transp`, `note`, `yaml`,
+  `aliases`). No other PlantUML extension needed.
+
 ## 0.25.1
 
 - Alias display: runs of spaces in a definition collapse to

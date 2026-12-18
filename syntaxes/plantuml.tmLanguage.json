@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "PlantUML",
+  "scopeName": "source.plantuml",
+  "patterns": [
+    { "include": "#yaml-block" },
+    { "include": "#block-comment" },
+    { "include": "#comment" },
+    { "include": "#directive" },
+    { "include": "#preprocessor" },
+    { "include": "#string" },
+    { "include": "#stereotype" },
+    { "include": "#pseudo-state" },
+    { "include": "#arrow" },
+    { "include": "#keyword" },
+    { "include": "#color" },
+    { "include": "#verilog-number" },
+    { "include": "#priority" }
+  ],
+  "repository": {
+    "yaml-block": {
+      "begin": "^\\s*(@startyaml)\\s*$",
+      "end": "^\\s*(@endyaml)\\s*$",
+      "beginCaptures": { "1": { "name": "keyword.control.plantuml" } },
+      "endCaptures": { "1": { "name": "keyword.control.plantuml" } },
+      "contentName": "meta.embedded.block.yaml",
+      "patterns": [{ "include": "source.yaml" }]
+    },
+    "block-comment": {
+      "begin": "/'",
+      "end": "'/",
+      "name": "comment.block.plantuml"
+    },
+    "comment": {
+      "match": "^\\s*'.*$",
+      "name": "comment.line.plantuml"
+    },
+    "directive": {
+      "match": "^\\s*(@(?:start|end)\\w+)\\b",
+      "name": "keyword.control.plantuml"
+    },
+    "preprocessor": {
+      "match": "^\\s*(!\\w+)",
+      "name": "keyword.control.preprocessor.plantuml"
+    },
+    "string": {
+      "begin": "\"",
+      "end": "\"",
+      "name": "string.quoted.double.plantuml",
+      "patterns": [
+        { "match": "\\\\.", "name": "constant.character.escape.plantuml" }
+      ]
+    },
+    "stereotype": {
+      "match": "<<[^>]*>>",
+      "name": "storage.type.plantuml"
+    },
+    "pseudo-state": {
+      "match": "\\[\\*\\]|\\[H\\*?\\]",
+      "name": "constant.language.plantuml"
+    },
+    "arrow": {
+      "match": "(<)?-{1,2}(?:\\[[^\\]]*\\])?(?:up|down|left|right)?-{0,2}(>)?|\\.\\.(?:\\[[^\\]]*\\])?\\.?>|<->|<--|<-|-->|->",
+      "name": "keyword.operator.arrow.plantuml"
+    },
+    "keyword": {
+      "match": "\\b(state|skinparam|hide|show|note|end\\s+note|as|title|header|footer|caption|legend|end\\s+legend|fork|join|choice|history|concurrent|empty\\s+description|scale|together|package|namespace|class|interface|enum|abstract|component|actor|participant|boundary|control|entity|database|collections|queue|usecase|rectangle|node|folder|frame|cloud|artifact|object|map|json|yaml|creole|allowmixing|newpage|left\\s+to\\s+right\\s+direction|top\\s+to\\s+bottom\\s+direction)\\b",
+      "name": "keyword.control.plantuml"
+    },
+    "color": {
+      "match": "#[0-9A-Fa-f]{6}\\b|##\\[(?:bold|dashed|dotted)\\][A-Za-z]+|#[A-Za-z]+\\b",
+      "name": "constant.other.color.plantuml"
+    },
+    "verilog-number": {
+      "match": "\\b\\d+'[sS]?[bodhBODH][0-9a-fA-F_xXzZ?]+|'[bodhBODH][0-9a-fA-F_xXzZ?]+",
+      "name": "constant.numeric.plantuml"
+    },
+    "priority": {
+      "match": "(?<=:)\\s*(\\d+|OTHERS)\\.",
+      "name": "constant.numeric.priority.plantuml"
+    }
+  }
+}

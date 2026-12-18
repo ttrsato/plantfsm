@@ -1,0 +1,83 @@
+{
+  "State diagram skeleton": {
+    "prefix": "puml",
+    "body": [
+      "@startuml",
+      "hide empty description",
+      "",
+      "[*] --> ${1:Idle}",
+      "${1:Idle} --> ${2:Running} : ${3:condition}",
+      "${2:Running} --> ${1:Idle} : ${4:condition}",
+      "",
+      "@enduml",
+      "$0"
+    ],
+    "description": "State diagram skeleton"
+  },
+  "State with description": {
+    "prefix": "state",
+    "body": [
+      "state ${1:Name}",
+      "${1:Name} : ${2:comment}",
+      "$0"
+    ],
+    "description": "State with a description line"
+  },
+  "Composite state": {
+    "prefix": "composite",
+    "body": [
+      "state ${1:Parent} {",
+      "\tstate ${2:ChildA}",
+      "\tstate ${3:ChildB}",
+      "\t[*] --> ${2:ChildA}",
+      "\t${2:ChildA} --> ${3:ChildB} : ${4:condition}",
+      "}",
+      "$0"
+    ],
+    "description": "Composite state with sub-states"
+  },
+  "Transition": {
+    "prefix": "trans",
+    "body": ["${1:From} --> ${2:To} : ${3:condition}", "$0"],
+    "description": "Transition with a condition"
+  },
+  "Transition with priority": {
+    "prefix": "transp",
+    "body": ["${1:From} --> ${2:To} : ${3:1}. ${4:condition}", "$0"],
+    "description": "Transition with a priority number"
+  },
+  "Note": {
+    "prefix": "note",
+    "body": [
+      "note ${1|right,left|} of ${2:State}",
+      "\t$3",
+      "end note",
+      "$0"
+    ],
+    "description": "Note attached to a state"
+  },
+  "YAML data block": {
+    "prefix": "yaml",
+    "body": [
+      "@startyaml",
+      "flags:",
+      "  ${1:flag}:",
+      "    default: ${2:0}",
+      "states:",
+      "  ${3:Idle}:",
+      "    ${1:flag}: ${4:0}",
+      "@endyaml",
+      "$0"
+    ],
+    "description": "@startyaml block with flags and states"
+  },
+  "Aliases section": {
+    "prefix": "aliases",
+    "body": [
+      "aliases:",
+      "  ${1:label}: \"${2:condition}\"",
+      "$0"
+    ],
+    "description": "aliases section for transition conditions"
+  }
+}
