@@ -88,6 +88,13 @@ English documentation is in [README.md](README.md).
   「そのままのラベル」⇔「展開後」に切り替えられます。
   定義文字列中の `\n` は改行として表示され、連続した空白は
   一つの空白に置き換えて表示されます
+- **言語サポート内蔵** — 状態遷移図向けのシンタックスハイライト
+  （キーワード、矢印、`[*]`、色指定、優先順位、Verilog リテラルなど。
+  `@startyaml` ブロック内は YAML として色付けされます）と
+  スニペット（`puml` 骨格、`state`、`composite`、`trans`、`transp`、
+  `note`、`yaml`、`aliases`）を同梱しています。他の PlantUML 拡張は
+  不要です。入れている環境では、`plantuml` 言語のハイライトが
+  こちらに切り替わる可能性があります
 - **UI の言語** — VSCode の表示言語に追従して英語／日本語で表示します。
 
 ファイル形式は [FORMAT.md](FORMAT.md) に仕様があります

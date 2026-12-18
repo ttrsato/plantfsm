@@ -88,6 +88,13 @@ shown as tooltips and an editable matrix.
   between the raw labels and the expanded text. In a
   definition, a literal `\n` displays as a line break, and
   runs of spaces collapse to a single space.
+- **Built-in language support** — syntax highlighting tuned for
+  state diagrams (keywords, arrows, `[*]`, colours, priorities,
+  Verilog literals; the `@startyaml` block is highlighted as YAML)
+  and snippets (`puml` skeleton, `state`, `composite`, `trans`,
+  `transp`, `note`, `yaml`, `aliases`). No other PlantUML
+  extension is needed; if one is installed, its highlighting for
+  the `plantuml` language may be replaced by this one.
 - **Localized UI** — English / Japanese, following the VSCode display
   language.
 
