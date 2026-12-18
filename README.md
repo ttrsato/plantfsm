@@ -29,7 +29,11 @@ shown as tooltips and an editable matrix.
   the diagram dims (Esc or a click elsewhere clears).
   While focused, a table lists the state's outgoing
   transitions with their conditions; click a row to jump to
-  that transition. Alt+click a composite state to collapse it
+  that transition, double-click a row to move focus to that
+  state. Pressing `f` while focused (or the expand icon in
+  the table title) zooms to the highlighted states and
+  transitions; without focus, `f` fits the whole diagram.
+  Alt+click a composite state to collapse it
   (its sub-states hide and outside transitions re-point at the
   composite; its description area shows a clickable
   "▸ sub-states" marker); Alt+click again expands.
@@ -46,7 +50,7 @@ shown as tooltips and an editable matrix.
   diagram. The two tables are exclusive — showing one hides
   the other — and neither can be selected while the attribute
   edit form is open. The focus table can switch between the
-  state's outgoing (To) and incoming (From) transitions.
+  state's outgoing (Next) and incoming (Prev) transitions.
 - **Transition priority** — a label starting with `N. ` (a number)
   or `OTHERS. ` ("otherwise") is read as a priority. The
   transition edit form has a priority field (empty writes no
@@ -69,6 +73,16 @@ shown as tooltips and an editable matrix.
   placement are configurable (settings `plantfsm.yaml.flagsSection`
   / `plantfsm.yaml.statesSection`), e.g. nested as `OUT.SIGDEF` and
   `OUT.SIGS` instead of the default root `flags` / `states`.
+- **Condition aliases** — an optional `aliases:` section in the
+  `@startyaml` block maps short labels to display strings, so
+  transition conditions in the diagram can stay short. Hovering
+  an arc shows the condition with each label replaced by its
+  definition (the diagram text itself is unchanged). The special
+  key `FILE: <path>` loads more definitions from an external
+  file (relative to the `.puml` file, or absolute; watched for
+  changes; inline definitions win on a clash). In the focus
+  table, the `alias` toggle switches the Condition column
+  between the raw labels and the expanded text.
 - **Localized UI** — English / Japanese, following the VSCode display
   language.
 
