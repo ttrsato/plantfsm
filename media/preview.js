@@ -357,7 +357,7 @@ function expandAliases(text) {
     return text;
   }
   return text.replace(aliasRegex, (m) =>
-    currentAliases[m].replace(/\\n/g, '\n')
+    currentAliases[m].replace(/\\n/g, '\n').replace(/ {2,}/g, ' ')
   );
 }
 let flagsPanelVisible = false;

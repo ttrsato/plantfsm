@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.1
+
+- Alias display: runs of spaces in a definition collapse to
+  a single space.
+
 ## 0.25.0
 
 - Right-button drag on the diagram zooms to the dragged
