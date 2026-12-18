@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0
+
+- Right-button drag on the diagram zooms to the dragged
+  rectangle (shown while dragging). Plain right-click still
+  opens the attribute editor.
+- Alias definitions: a literal `\n` displays as a line break.
+
 ## 0.24.2
 
 - Jump-to-line (diagram click, focus-table row click) reveals

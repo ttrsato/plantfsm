@@ -356,7 +356,9 @@ function expandAliases(text) {
   if (!aliasRegex || !text) {
     return text;
   }
-  return text.replace(aliasRegex, (m) => currentAliases[m]);
+  return text.replace(aliasRegex, (m) =>
+    currentAliases[m].replace(/\\n/g, '\n')
+  );
 }
 let flagsPanelVisible = false;
 // Composite (parent) states carry no flag values of their own; only
@@ -1695,6 +1697,107 @@ document.addEventListener('auxclick', (ev) => {
   }
 });
 
+// Right-button drag on the diagram zooms to the dragged
+// rectangle (shown while dragging). A plain right-click still
+// opens the attribute editor: contextmenu actions on the
+// diagram are deferred until mouseup and cancelled if the
+// press turned into a drag. (contextmenu fires on mousedown
+// on Windows/Linux, on mouseup on macOS; both orders are
+// handled.)
+const rightDrag = { down: false, dragging: false, justDragged: false, pending: null, x: 0, y: 0 };
+let dragRectEl = null;
+function contextAction(ev, fn) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (rightDrag.justDragged) {
+    rightDrag.justDragged = false;
+    return;
+  }
+  if (rightDrag.down) {
+    rightDrag.pending = fn;
+    return;
+  }
+  fn();
+}
+document.addEventListener('mousedown', (ev) => {
+  if (ev.button !== 2 || !outEl.contains(ev.target)) {
+    return;
+  }
+  rightDrag.down = true;
+  rightDrag.dragging = false;
+  rightDrag.justDragged = false;
+  rightDrag.pending = null;
+  rightDrag.x = ev.clientX;
+  rightDrag.y = ev.clientY;
+});
+document.addEventListener('mousemove', (ev) => {
+  if (!rightDrag.down) {
+    return;
+  }
+  if (
+    !rightDrag.dragging &&
+    Math.hypot(ev.clientX - rightDrag.x, ev.clientY - rightDrag.y) < 5
+  ) {
+    return;
+  }
+  rightDrag.dragging = true;
+  if (!dragRectEl) {
+    dragRectEl = document.createElement('div');
+    dragRectEl.style.cssText =
+      'position:fixed;z-index:50;pointer-events:none;' +
+      'border:1.5px solid #e8a33d;background:rgba(232,163,61,0.15);';
+    document.body.appendChild(dragRectEl);
+  }
+  const left = Math.min(rightDrag.x, ev.clientX);
+  const top = Math.min(rightDrag.y, ev.clientY);
+  dragRectEl.style.display = 'block';
+  dragRectEl.style.left = left + 'px';
+  dragRectEl.style.top = top + 'px';
+  dragRectEl.style.width = Math.abs(ev.clientX - rightDrag.x) + 'px';
+  dragRectEl.style.height = Math.abs(ev.clientY - rightDrag.y) + 'px';
+});
+document.addEventListener('mouseup', (ev) => {
+  if (ev.button !== 2 || !rightDrag.down) {
+    return;
+  }
+  const wasDragging = rightDrag.dragging;
+  const pending = rightDrag.pending;
+  rightDrag.down = false;
+  rightDrag.dragging = false;
+  rightDrag.pending = null;
+  if (dragRectEl) {
+    dragRectEl.style.display = 'none';
+  }
+  if (wasDragging) {
+    rightDrag.justDragged = true;
+    // Clear the flag if no contextmenu follows (Windows/Linux
+    // already delivered it at mousedown).
+    setTimeout(() => {
+      rightDrag.justDragged = false;
+    }, 300);
+    zoomToClientRect(rightDrag.x, rightDrag.y, ev.clientX, ev.clientY);
+  } else if (pending) {
+    pending();
+  }
+});
+function zoomToClientRect(cx1, cy1, cx2, cy2) {
+  const svg = outEl.querySelector('svg');
+  if (!svg || Math.abs(cx2 - cx1) < 10 || Math.abs(cy2 - cy1) < 10) {
+    return;
+  }
+  const svgRect = svg.getBoundingClientRect();
+  const vb = svg.viewBox && svg.viewBox.baseVal;
+  if (!vb || !vb.width || !svgRect.width) {
+    return;
+  }
+  const ratio = vb.width / svgRect.width;
+  const x1 = vb.x + (Math.min(cx1, cx2) - svgRect.left) * ratio;
+  const x2 = vb.x + (Math.max(cx1, cx2) - svgRect.left) * ratio;
+  const y1 = vb.y + (Math.min(cy1, cy2) - svgRect.top) * ratio;
+  const y2 = vb.y + (Math.max(cy1, cy2) - svgRect.top) * ratio;
+  fitToUserRect(x1, y1, x2, y2, 8, 10);
+}
+
 // ---- Zoom -------------------------------------------------------------
 // 'fit' scales the whole diagram into the visible preview area;
 // 'manual' uses zoomScale (entered via the +/- buttons, continuing
@@ -1782,14 +1885,22 @@ function focusFit() {
   if (!found) {
     return false;
   }
-  const pad = 24;
+  return fitToUserRect(x1, y1, x2, y2, 24, 5);
+}
+
+// Zoom so the given SVG-user-unit rectangle fills the pane.
+function fitToUserRect(x1, y1, x2, y2, pad, maxScale) {
+  const svg = outEl.querySelector('svg');
+  if (!svg || !diagramPaneEl) {
+    return false;
+  }
   const bw = x2 - x1 + pad * 2;
   const bh = y2 - y1 + pad * 2;
   const availW = Math.max(50, diagramPaneEl.clientWidth - 16);
   const availH = Math.max(50, diagramPaneEl.clientHeight - 16);
   zoomMode = 'manual';
   zoomScale = Math.min(
-    5,
+    maxScale,
     Math.max(0.05, Math.min(availW / bw, availH / bh))
   );
   applyZoom();
@@ -2098,27 +2209,25 @@ function wireInteractions() {
       jump(ev);
     });
     g.addEventListener('contextmenu', (ev) => {
-      // macOS delivers Ctrl+click as contextmenu: focus, not edit.
-      // Ctrl+Shift+click (hide outgoing) arrives the same way.
-      if (ev.ctrlKey && ev.shiftKey && cls !== 'link' && name) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        hideStateTransitions(name.startsWith('.') ? name : name.split('.').pop(), 'out');
-        return;
-      }
-      if (
-        ev.ctrlKey &&
-        cls !== 'link' &&
-        name &&
-        name !== '.start.' &&
-        name !== '.end.'
-      ) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        toggleFocus(name.split('.').pop());
-        return;
-      }
-      select(ev);
+      contextAction(ev, () => {
+        // macOS delivers Ctrl+click as contextmenu: focus, not edit.
+        // Ctrl+Shift+click (hide outgoing) arrives the same way.
+        if (ev.ctrlKey && ev.shiftKey && cls !== 'link' && name) {
+          hideStateTransitions(name.startsWith('.') ? name : name.split('.').pop(), 'out');
+          return;
+        }
+        if (
+          ev.ctrlKey &&
+          cls !== 'link' &&
+          name &&
+          name !== '.start.' &&
+          name !== '.end.'
+        ) {
+          toggleFocus(name.split('.').pop());
+          return;
+        }
+        select(ev);
+      });
     });
     if (cls === 'link') {
       // The visible arc is a 1px stroke and hard to hover/click.
@@ -2348,13 +2457,17 @@ function wireLooseStates() {
         toggleFocus(name);
         return;
       }
-      if (ev.type === 'contextmenu' && ev.ctrlKey && ev.shiftKey) {
-        hideStateTransitions(name, 'out');
-        return;
-      }
-      if (ev.type === 'contextmenu' && ev.ctrlKey) {
-        // macOS delivers Ctrl+click as contextmenu: focus, not edit.
-        toggleFocus(name);
+      if (ev.type === 'contextmenu') {
+        contextAction(ev, () => {
+          if (ev.ctrlKey && ev.shiftKey) {
+            hideStateTransitions(name, 'out');
+          } else if (ev.ctrlKey) {
+            // macOS delivers Ctrl+click as contextmenu: focus.
+            toggleFocus(name);
+          } else {
+            vscode.postMessage({ type: 'select', line, name, kind: 'entity' });
+          }
+        });
         return;
       }
       if (
@@ -2367,11 +2480,7 @@ function wireLooseStates() {
         clearFocus();
         return;
       }
-      if (ev.type === 'contextmenu') {
-        vscode.postMessage({ type: 'select', line, name, kind: 'entity' });
-      } else {
-        vscode.postMessage({ type: 'jump', line, name, kind: 'entity' });
-      }
+      vscode.postMessage({ type: 'jump', line, name, kind: 'entity' });
     };
     const targets = rect ? [t, rect] : [t];
     targets.forEach((el) => el.setAttribute('data-loose-state', name));

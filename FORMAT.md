@@ -255,7 +255,8 @@ aliases:
 Write the label in the transition condition
 (`Idle --> Run : cond_a`); hovering the arc shows the
 condition with each label occurrence replaced by its
-definition. The diagram text itself is unchanged.
+definition. The diagram text itself is unchanged. A literal
+`\n` inside a definition displays as a line break.
 
 The special key `FILE` points at an external file holding
 more definitions as a bare label map (no `aliases:` wrapper):
