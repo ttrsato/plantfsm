@@ -24,7 +24,10 @@ shown as tooltips and an editable matrix.
   corresponding arc (or state) in the preview.
 - **Review aids** — show/hide transition labels and state comments
   (hover to peek), trackpad pinch / Ctrl+wheel to zoom, `f`
-  key to fit. Ctrl+click a state to focus on it: its neighbours
+  key to fit. Right-button drag on the diagram shows a
+  rectangle and zooms to that area on release (a plain
+  right-click still opens the attribute editor). Ctrl+click
+  a state to focus on it: its neighbours
   and the transitions between them stay bright and the rest of
   the diagram dims (Esc or a click elsewhere clears).
   While focused, a table lists the state's outgoing
@@ -82,7 +85,9 @@ shown as tooltips and an editable matrix.
   file (relative to the `.puml` file, or absolute; watched for
   changes; inline definitions win on a clash). In the focus
   table, the `alias` toggle switches the Condition column
-  between the raw labels and the expanded text.
+  between the raw labels and the expanded text. In a
+  definition, a literal `\n` displays as a line break, and
+  runs of spaces collapse to a single space.
 - **Localized UI** — English / Japanese, following the VSCode display
   language.
 
@@ -101,6 +106,7 @@ specified in [FORMAT.md](FORMAT.md).
 
 - **Left-click** a state/arc: jump to its source line.
 - **Right-click**: edit attributes (label, comment, colours, styles).
+  **Right-button drag**: zoom to the dragged rectangle.
 - **Toolbar** (icons; text is in the tooltips): tag = transition
   labels, bubble = state comments, flag = flags matrix,
   eye = restore hidden transitions. Help ("?") is at the far
