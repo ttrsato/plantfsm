@@ -65,7 +65,8 @@ shown as tooltips and an editable matrix.
   1, 2, 3… in the source, with OTHERS pinned last. The
   incoming list has no reordering.
 - **Light editing** — right-click a state or transition to edit its
-  label, comment, colours and line style in place.
+  label, comment, colours, line style and transition direction in
+  place; the source cursor moves to that line.
 - **Flags (design data)** — a `@startyaml` block in the same `.puml`
   file holds per-state flag values — Moore-type outputs, in
   hardware terms (free-form strings: logic expressions and
