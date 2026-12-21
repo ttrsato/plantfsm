@@ -127,7 +127,25 @@ specified in [FORMAT.md](FORMAT.md).
   `@startyaml` block), click a flag name to rename it, right-click a
   flag name to insert or delete a flag.
 
-Example files are in [examples/](examples/).
+Example files are in [examples/](examples/):
+
+- [traffic-light.puml](examples/traffic-light.puml) — the smallest
+  useful example: focus table and Moore-type lamp flags.
+- [sample.puml](examples/sample.puml) — a motor controller with a
+  composite state: jump, edit, focus, collapse.
+- [with-flags.puml](examples/with-flags.puml) — the flags matrix:
+  defaults row, editable cells, value spotlight.
+- [feature-tour.puml](examples/feature-tour.puml) — a DMA-style
+  controller walking through most preview features.
+- [uart-receiver.puml](examples/uart-receiver.puml) — transition
+  priorities (`1.` / `2.` / `OTHERS.`) and aliases.
+- [alias-file.puml](examples/alias-file.puml) — alias definitions
+  loaded from an external file (`alias-defs.yaml`).
+- [power-management.puml](examples/power-management.puml) — nested
+  composite states, collapse at each level.
+- [custom-sections.puml](examples/custom-sections.puml) — custom
+  YAML section names (`OUT.SIGDEF` / `OUT.SIGS`) via the per-file
+  directive comment.
 
 ## Development
 
