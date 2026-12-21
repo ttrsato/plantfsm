@@ -97,5 +97,6 @@
   "Expand aliases": "エイリアスを展開",
   "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states. Shift+drag (or right-drag) zooms to a rectangle.": "状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら入力遷移を全部、Ctrl+Shift+クリックなら出力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開。Shift+ドラッグ（または右ドラッグ）で矩形範囲を拡大",
   "Thickness": "太さ",
-  "Direction": "向き"
+  "Direction": "向き",
+  "Alias definition (empty = no alias)": "エイリアス定義（空欄＝定義なし）"
 }

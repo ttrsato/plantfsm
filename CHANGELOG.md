@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.1
+
+- Transition edit form: when the condition is a single token,
+  an alias-definition text box appears. Editing writes the
+  inline `aliases:` section (created when missing); empty
+  means no definition (the inline entry is removed).
+
 ## 0.27.0
 
 - The preview follows the active PlantUML source: switching

@@ -45,6 +45,7 @@ const JA_FALLBACK = {
   'Split: bottom': '分割: 上下',
   Thickness: '太さ',
   Direction: '向き',
+  'Alias definition (empty = no alias)': 'エイリアス定義（空欄＝定義なし）',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -2757,13 +2758,27 @@ function joinCommentJS(v) {
   return lines.join('\n');
 }
 
-function defsFor(kind) {
+function defsFor(kind, values) {
   if (kind === 'link') {
     const priorityDef = {
       key: 'priority',
       label: s('Priority (number or OTHERS; empty = none)'),
     };
-    const head = [priorityDef].concat(
+    const aliasDef =
+      values && values.aliasName
+        ? [
+            {
+              key: 'aliasDef',
+              label:
+                s('Alias definition (empty = no alias)') +
+                ' — ' +
+                values.aliasName,
+              type: 'textarea',
+              rows: 2,
+            },
+          ]
+        : [];
+    const head = [priorityDef].concat(aliasDef).concat(
       labelMode === 'single'
         ? [
             {
@@ -2828,7 +2843,7 @@ function collectFormValues() {
     return {};
   }
   const values = { ...formState.values };
-  defsFor(formState.kind).forEach((def) => {
+  defsFor(formState.kind, formState.values).forEach((def) => {
     const el = document.getElementById('f-' + def.key);
     if (el) {
       values[def.key] = el.value;
@@ -2866,7 +2881,7 @@ function setMode(which, mode) {
 function buildForm() {
   const msg = formState;
   selection = { kind: msg.kind, line: msg.line, name: msg.name || '' };
-  const defs = defsFor(msg.kind);
+  const defs = defsFor(msg.kind, msg.values);
   editorEl.innerHTML = '';
   const title = document.createElement('div');
   title.className = 'title';
@@ -3083,7 +3098,7 @@ function buildForm() {
   const doApply = () => {
     const values = collectFormValues();
     if (formState.kind === 'link') {
-      ['event', 'guard', 'action', 'label'].forEach((k) => {
+      ['event', 'guard', 'action', 'label', 'aliasDef'].forEach((k) => {
         if (typeof values[k] === 'string') {
           values[k] = values[k].replace(/\r?\n/g, '\\n');
         }
@@ -3142,7 +3157,7 @@ function showEditForm(msg) {
   }
   const values = { ...(msg.fields || {}) };
   if (msg.kind === 'link') {
-    ['event', 'guard', 'action'].forEach((k) => {
+    ['event', 'guard', 'action', 'aliasDef'].forEach((k) => {
       if (typeof values[k] === 'string') {
         values[k] = values[k].replace(/\\n/g, '\n');
       }

@@ -98,6 +98,7 @@ const WEBVIEW_KEYS = [
     'Border style',
     'Thickness',
     'Direction',
+    'Alias definition (empty = no alias)',
     'Not specified',
     'Bold',
     'Dashed',
@@ -305,6 +306,12 @@ function openPreview(context, initialDocument) {
             if (kind.includes('link')) {
                 const label = (0, labels_1.extractLabels)(text)[msg.line] || '';
                 const { priority, rest } = (0, edits_1.parsePriority)(label);
+                // A single-token condition can carry an alias definition,
+                // editable in the form (empty = no definition).
+                const aliasName = /^\S+$/.test(rest.trim()) ? rest.trim() : '';
+                const aliasDef = aliasName
+                    ? resolveAliases(document, (0, yamlData_1.extractYamlBlock)(text)?.body)[aliasName] || ''
+                    : '';
                 void panel.webview.postMessage({
                     type: 'editForm',
                     kind: 'link',
@@ -314,6 +321,8 @@ function openPreview(context, initialDocument) {
                     strings: webviewStrings(),
                     fields: {
                         priority,
+                        aliasName,
+                        aliasDef,
                         label: rest,
                         ...(0, edits_1.parseTransitionLabel)(rest),
                         ...(0, edits_1.parseArrowStyle)(lines[msg.line] || ''),
@@ -467,6 +476,7 @@ async function applyAttributeEdit(document, msg) {
     const line = msg.line;
     const values = msg.values || {};
     let ops = [];
+    let aliasEdits = [];
     if (msg.kind === 'link') {
         if (line < 0 || line >= lines.length) {
             return;
@@ -489,6 +499,17 @@ async function applyAttributeEdit(document, msg) {
             ? (0, edits_1.rewriteTransitionLineRaw)(lines[line], (0, edits_1.composeWithPriority)(priority, values.rawLabel), arrowStyle)
             : (0, edits_1.rewriteTransitionLine)(lines[line], values, arrowStyle, priority);
         ops = [{ kind: 'replace', line, text: newLine }];
+        if (typeof values.aliasDef === 'string') {
+            const labelText = typeof values.rawLabel === 'string'
+                ? values.rawLabel
+                : (0, edits_1.composeTransitionLabel)(values);
+            const token = labelText.trim();
+            if (/^\S+$/.test(token)) {
+                // Planned against the original text; the replace above
+                // keeps line numbers, so apply after it below.
+                aliasEdits = (0, yamlData_1.planAliasEdit)(document.getText(), token, values.aliasDef);
+            }
+        }
     }
     else {
         const oldName = (0, edits_1.shortNameOf)(String(msg.name || ''));
@@ -549,6 +570,9 @@ async function applyAttributeEdit(document, msg) {
         edit.insert(document.uri, new vscode.Position(afterLine + 1, 0), texts.join(eol) + eol);
     }
     await vscode.workspace.applyEdit(edit);
+    if (aliasEdits.length) {
+        await applyRangeEdits(document, aliasEdits);
+    }
 }
 // Inline aliases plus the optional FILE of alias definitions
 // (path relative to the .puml file, or absolute). Inline

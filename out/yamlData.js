@@ -31,6 +31,7 @@ exports.planDeleteFlag = planDeleteFlag;
 exports.planDefaultValueEdit = planDefaultValueEdit;
 exports.parseAliases = parseAliases;
 exports.parseAliasFile = parseAliasFile;
+exports.planAliasEdit = planAliasEdit;
 exports.DEFAULT_SECTION_PATHS = {
     flags: ['flags'],
     states: ['states'],
@@ -716,5 +717,92 @@ function parseAliasFile(text) {
     catch {
         return {};
     }
+}
+// Plan writing one alias definition into the inline `aliases:`
+// section. Empty definition deletes the inline entry (a FILE
+// definition, if any, then shows through again). Creates the
+// section — or the whole @startyaml block — when missing.
+function planAliasEdit(text, name, definition) {
+    const def = definition.trim();
+    const lines = text.split(/\r\n|\r|\n/);
+    const keyText = /^[A-Za-z0-9_.-]+$/.test(name) ? name : `"${name}"`;
+    const entryLine = (indent) => `${indent}${keyText}: "${def}"`;
+    const block = extractYamlBlock(text);
+    if (!block) {
+        if (!def) {
+            return [];
+        }
+        const section = ['', '@startyaml', 'aliases:', entryLine('  '), '@endyaml'];
+        if (lines[lines.length - 1] === '') {
+            return [
+                {
+                    startLine: lines.length - 1,
+                    endLine: lines.length - 1,
+                    newLines: section.slice(1),
+                },
+            ];
+        }
+        return [
+            {
+                startLine: lines.length - 1,
+                endLine: lines.length,
+                newLines: [lines[lines.length - 1], ...section],
+            },
+        ];
+    }
+    // Find the root-level aliases: section inside the block.
+    let sectionLine = -1;
+    for (let i = block.startLine + 1; i < block.endLine; i++) {
+        if (/^aliases\s*:\s*(#.*)?$/.test(lines[i])) {
+            sectionLine = i;
+            break;
+        }
+    }
+    if (sectionLine < 0) {
+        if (!def) {
+            return [];
+        }
+        return [
+            {
+                startLine: block.endLine,
+                endLine: block.endLine,
+                newLines: ['aliases:', entryLine('  ')],
+            },
+        ];
+    }
+    // Entries: indented lines until the next root-level key.
+    let lastEntry = sectionLine;
+    let entryIndent = '  ';
+    for (let i = sectionLine + 1; i < block.endLine; i++) {
+        const raw = lines[i];
+        if (!raw.trim() || raw.trimStart().startsWith('#')) {
+            continue;
+        }
+        const indent = raw.length - raw.trimStart().length;
+        if (indent === 0) {
+            break;
+        }
+        lastEntry = i;
+        const m = /^(\s+)("[^"]*"|'[^']*'|[^:\s][^:]*?)\s*:/.exec(raw);
+        if (m) {
+            entryIndent = m[1];
+            const key = m[2].replace(/^["']|["']$/g, '');
+            if (key === name) {
+                return def
+                    ? [{ startLine: i, endLine: i + 1, newLines: [entryLine(m[1])] }]
+                    : [{ startLine: i, endLine: i + 1, newLines: [] }];
+            }
+        }
+    }
+    if (!def) {
+        return [];
+    }
+    return [
+        {
+            startLine: lastEntry + 1,
+            endLine: lastEntry + 1,
+            newLines: [entryLine(entryIndent)],
+        },
+    ];
 }
 //# sourceMappingURL=yamlData.js.map

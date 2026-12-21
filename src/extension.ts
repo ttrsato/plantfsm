@@ -22,6 +22,7 @@ import {
   planDefaultValueEdit,
   planDeleteFlag,
   planFlagValueEdit,
+  planAliasEdit,
   planInsertFlag,
   planRenameFlag,
   RangeEdit,
@@ -51,6 +52,7 @@ import {
   EditOp,
   extractStateDescription,
   findStateDeclaration,
+  composeTransitionLabel,
   composeWithPriority,
   parseArrowStyle,
   parsePriority,
@@ -146,6 +148,7 @@ const WEBVIEW_KEYS = [
   'Border style',
   'Thickness',
   'Direction',
+  'Alias definition (empty = no alias)',
   'Not specified',
   'Bold',
   'Dashed',
@@ -399,6 +402,14 @@ function openPreview(
       if (kind.includes('link')) {
         const label = extractLabels(text)[msg.line] || '';
         const { priority, rest } = parsePriority(label);
+        // A single-token condition can carry an alias definition,
+        // editable in the form (empty = no definition).
+        const aliasName = /^\S+$/.test(rest.trim()) ? rest.trim() : '';
+        const aliasDef = aliasName
+          ? resolveAliases(document, extractYamlBlock(text)?.body)[
+              aliasName
+            ] || ''
+          : '';
         void panel.webview.postMessage({
           type: 'editForm',
           kind: 'link',
@@ -408,6 +419,8 @@ function openPreview(
           strings: webviewStrings(),
           fields: {
             priority,
+            aliasName,
+            aliasDef,
             label: rest,
             ...parseTransitionLabel(rest),
             ...parseArrowStyle(lines[msg.line] || ''),
@@ -582,6 +595,7 @@ async function applyAttributeEdit(document: vscode.TextDocument, msg: any) {
   const line: number = msg.line;
   const values = msg.values || {};
   let ops: EditOp[] = [];
+  let aliasEdits: RangeEdit[] = [];
   if (msg.kind === 'link') {
     if (line < 0 || line >= lines.length) {
       return;
@@ -611,6 +625,18 @@ async function applyAttributeEdit(document: vscode.TextDocument, msg: any) {
           )
         : rewriteTransitionLine(lines[line], values, arrowStyle, priority);
     ops = [{ kind: 'replace', line, text: newLine }];
+    if (typeof values.aliasDef === 'string') {
+      const labelText =
+        typeof values.rawLabel === 'string'
+          ? values.rawLabel
+          : composeTransitionLabel(values);
+      const token = labelText.trim();
+      if (/^\S+$/.test(token)) {
+        // Planned against the original text; the replace above
+        // keeps line numbers, so apply after it below.
+        aliasEdits = planAliasEdit(document.getText(), token, values.aliasDef);
+      }
+    }
   } else {
     const oldName = shortNameOf(String(msg.name || ''));
     const newName = String(values.name || '').trim();
@@ -688,6 +714,9 @@ async function applyAttributeEdit(document: vscode.TextDocument, msg: any) {
     );
   }
   await vscode.workspace.applyEdit(edit);
+  if (aliasEdits.length) {
+    await applyRangeEdits(document, aliasEdits);
+  }
 }
 
 // Inline aliases plus the optional FILE of alias definitions
