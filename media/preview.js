@@ -46,6 +46,9 @@ const JA_FALLBACK = {
   Thickness: '太さ',
   Direction: '向き',
   'Alias definition (empty = no alias)': 'エイリアス定義（空欄＝定義なし）',
+  State: '状態',
+  'Action definitions': 'アクション定義',
+  Attribute: '属性',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -2795,9 +2798,9 @@ function defsFor(kind, values) {
           ]
     );
     return head.concat([
-      { key: 'color', label: s('Line color'), type: 'color', row: 'line' },
-      { key: 'lineStyle', label: s('Line style'), type: 'select', options: LINE_STYLE_OPTS, row: 'line' },
-      { key: 'thickness', label: s('Thickness'), row: 'line' },
+      { key: 'color', label: s('Line color'), type: 'color', row: 'line', cat: 'attribute' },
+      { key: 'lineStyle', label: s('Line style'), type: 'select', options: LINE_STYLE_OPTS, row: 'line', cat: 'attribute' },
+      { key: 'thickness', label: s('Thickness'), row: 'line', cat: 'attribute' },
       {
         key: 'direction',
         label: s('Direction'),
@@ -2810,6 +2813,7 @@ function defsFor(kind, values) {
           ['right', 'right'],
         ],
         row: 'line',
+        cat: 'attribute',
       },
     ]);
   }
@@ -2829,13 +2833,11 @@ function defsFor(kind, values) {
             rows: 4,
           },
         ];
-  return [{ key: 'name', label: s('Name (renaming replaces all occurrences)') }]
-    .concat(mid)
-    .concat([
-      { key: 'bg', label: s('Background color'), type: 'color', row: 'stateLine' },
-      { key: 'lineColor', label: s('Border color'), type: 'color', row: 'stateLine' },
-      { key: 'lineStyle', label: s('Border style'), type: 'select', options: LINE_STYLE_OPTS, row: 'stateLine' },
-    ]);
+  return mid.concat([
+    { key: 'bg', label: s('Background color'), type: 'color', row: 'stateLine', cat: 'attribute' },
+    { key: 'lineColor', label: s('Border color'), type: 'color', row: 'stateLine', cat: 'attribute' },
+    { key: 'lineStyle', label: s('Border style'), type: 'select', options: LINE_STYLE_OPTS, row: 'stateLine', cat: 'attribute' },
+  ]);
 }
 
 function collectFormValues() {
@@ -2843,6 +2845,10 @@ function collectFormValues() {
     return {};
   }
   const values = { ...formState.values };
+  const nameEl = document.getElementById('f-name');
+  if (nameEl) {
+    values.name = nameEl.value;
+  }
   defsFor(formState.kind, formState.values).forEach((def) => {
     const el = document.getElementById('f-' + def.key);
     if (el) {
@@ -2878,15 +2884,57 @@ function setMode(which, mode) {
   buildForm();
 }
 
+let attributeCategoryOpen = false;
 function buildForm() {
   const msg = formState;
   selection = { kind: msg.kind, line: msg.line, name: msg.name || '' };
   const defs = defsFor(msg.kind, msg.values);
   editorEl.innerHTML = '';
+  const titleRow = document.createElement('div');
+  titleRow.style.cssText =
+    'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
   const title = document.createElement('div');
   title.className = 'title';
-  title.textContent = msg.title || s('Edit attributes');
-  editorEl.appendChild(title);
+  if (msg.kind !== 'link') {
+    // 状態 [name textbox] (line n) — renaming replaces all
+    // occurrences, as the old name field did.
+    title.textContent = s('State');
+    titleRow.appendChild(title);
+    const nameInput = document.createElement('input');
+    nameInput.id = 'f-name';
+    nameInput.type = 'text';
+    nameInput.value = (msg.values && msg.values.name) || msg.name || '';
+    nameInput.title = s('Name (renaming replaces all occurrences)');
+    nameInput.style.cssText =
+      'flex:0 1 180px;min-width:80px;font:inherit;font-weight:600;';
+    titleRow.appendChild(nameInput);
+    const lineSpan = document.createElement('span');
+    lineSpan.className = 'title';
+    lineSpan.textContent = `(line ${msg.line + 1})`;
+    titleRow.appendChild(lineSpan);
+    const spacer = document.createElement('span');
+    spacer.style.flex = '1';
+    titleRow.appendChild(spacer);
+    const actionLabel = document.createElement('label');
+    actionLabel.style.cssText =
+      'display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;';
+    const actionCheck = document.createElement('input');
+    actionCheck.type = 'checkbox';
+    actionCheck.id = 'actionDefsCheck';
+    actionCheck.checked = commentMode === 'split';
+    actionCheck.addEventListener('change', () =>
+      setMode('comment', actionCheck.checked ? 'split' : 'unified')
+    );
+    actionLabel.appendChild(actionCheck);
+    actionLabel.appendChild(
+      document.createTextNode(s('Action definitions'))
+    );
+    titleRow.appendChild(actionLabel);
+  } else {
+    title.textContent = msg.title || s('Edit attributes');
+    titleRow.appendChild(title);
+  }
+  editorEl.appendChild(titleRow);
   // Mode switch row (label form / comment form).
   const modeRow = document.createElement('div');
   modeRow.className = 'tabs';
@@ -2911,26 +2959,42 @@ function buildForm() {
       mkTab(s('Combined'), labelMode === 'single', () => setMode('label', 'single'))
     );
     editorEl.appendChild(modeRow);
-  } else {
-    modeLabel.textContent = s('Comment format:');
-    modeRow.appendChild(modeLabel);
-    modeRow.appendChild(
-      mkTab(s('Combined'), commentMode === 'unified', () => setMode('comment', 'unified'))
-    );
-    modeRow.appendChild(
-      mkTab(s('Split'), commentMode === 'split', () => setMode('comment', 'split'))
-    );
-    editorEl.appendChild(modeRow);
   }
   let rowContainer = null;
   let rowKey = null;
+  let catContainer = null;
   const appendField = (lab, def) => {
+    let parent = editorEl;
+    if (def.cat) {
+      if (!catContainer) {
+        const details = document.createElement('details');
+        details.open = attributeCategoryOpen;
+        details.addEventListener('toggle', () => {
+          attributeCategoryOpen = details.open;
+          if (catContainer) {
+            catContainer.style.display = details.open ? '' : 'none';
+          }
+        });
+        const summary = document.createElement('summary');
+        summary.textContent = s('Attribute');
+        summary.style.cssText =
+          'cursor:pointer;font-size:12px;padding:4px 0;user-select:none;';
+        details.appendChild(summary);
+        catContainer = document.createElement('div');
+        // Explicit display: author label CSS can override the
+        // UA rule that hides closed-details content.
+        catContainer.style.display = details.open ? '' : 'none';
+        details.appendChild(catContainer);
+        editorEl.appendChild(details);
+      }
+      parent = catContainer;
+    }
     if (def.row) {
       if (rowKey !== def.row || !rowContainer) {
         rowContainer = document.createElement('div');
         rowContainer.style.cssText =
           'display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;';
-        editorEl.appendChild(rowContainer);
+        parent.appendChild(rowContainer);
         rowKey = def.row;
       }
       lab.style.flex = '1 1 90px';
@@ -2939,7 +3003,7 @@ function buildForm() {
     } else {
       rowContainer = null;
       rowKey = null;
-      editorEl.appendChild(lab);
+      parent.appendChild(lab);
     }
   };
   defs.forEach((def) => {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.28.0
+
+- State edit form reorganized: the state name is a text box
+  in the title line (State [name] (line n)); the comment
+  format switch is an "Action definitions" checkbox at the
+  right end of the title line (checked = entry / exit / do /
+  other fields, unchecked = one description box); background
+  / border colors and border style live in a collapsible
+  "Attribute" category, closed by default. The transition
+  form's line color / style / thickness / direction row is
+  in the same category.
+
 ## 0.27.1
 
 - Transition edit form: when the condition is a single token,
