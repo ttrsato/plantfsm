@@ -75,7 +75,11 @@ shown as tooltips and an editable matrix.
   aid, nothing is written to the file. The two sections' names and
   placement are configurable (settings `plantfsm.yaml.flagsSection`
   / `plantfsm.yaml.statesSection`), e.g. nested as `OUT.SIGDEF` and
-  `OUT.SIGS` instead of the default root `flags` / `states`.
+  `OUT.SIGS` instead of the default root `flags` / `states`. The
+  settings are folder-scoped, and a file can override them for
+  itself with a directive comment
+  `' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS`, so only the
+  specially-marked places deviate from the defaults.
 - **Condition aliases** — an optional `aliases:` section in the
   `@startyaml` block maps short labels to display strings, so
   transition conditions in the diagram can stay short. Hovering

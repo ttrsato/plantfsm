@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.26.1
+
+- Custom YAML section paths now deviate only where specially
+  set: the `plantfsm.yaml.*` settings are folder-scoped, and a
+  file can override them for itself with a directive comment
+  `' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS`.
+- Examples refreshed and expanded (traffic-light,
+  uart-receiver, power-management, alias-file,
+  custom-sections; sample / with-flags / feature-tour
+  reviewed).
+
 ## 0.26.0
 
 - Built-in PlantUML language support: syntax highlighting

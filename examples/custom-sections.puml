@@ -1,14 +1,18 @@
+' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS
 ' Custom YAML section names.
 '
-' By default the flags live under flags: / states:. If your
-' project keeps them elsewhere, point the settings at the
-' key paths instead:
+' The directive comment on the first line tells PlantFSM
+' that this file keeps its flags under OUT.SIGDEF / OUT.SIGS
+' instead of the default flags: / states:. Only this file
+' deviates; everything else keeps the defaults.
+'
+' The same paths can instead be set per workspace folder:
 '
 '   "plantfsm.yaml.flagsSection": "OUT.SIGDEF",
 '   "plantfsm.yaml.statesSection": "OUT.SIGS"
 '
-' With those settings this file's matrix works as usual.
-' Without them, the flags table stays empty.
+' (in the folder's .vscode/settings.json). The directive
+' comment wins over settings.
 @startuml
 hide empty description
 

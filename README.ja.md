@@ -75,7 +75,11 @@ English documentation is in [README.md](README.md).
   2つのセクションの名前と置き場所は設定で変えられます
   （`plantfsm.yaml.flagsSection` / `plantfsm.yaml.statesSection`。
   例：既定のルート直下の `flags` / `states` ではなく、
-  `OUT.SIGDEF` / `OUT.SIGS` のように入れ子にする）。
+  `OUT.SIGDEF` / `OUT.SIGS` のように入れ子にする）。設定は
+  フォルダ単位で上書きでき、ファイル冒頭に
+  `' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS` と書けば
+  そのファイルだけ上書きされます。特別に設定したところだけが
+  既定から変わります）。
 - **遷移条件のエイリアス** — `@startyaml` ブロックの任意セクション
   `aliases:` で、短いラベルに表示文字列を定義できます。図の中の
   遷移条件は短いラベルのままにしておき、アークにカーソルを合わせると

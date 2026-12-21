@@ -20,6 +20,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DEFAULT_SECTION_PATHS = void 0;
 exports.parseSectionPath = parseSectionPath;
+exports.parseSectionDirective = parseSectionDirective;
 exports.extractYamlBlock = extractYamlBlock;
 exports.blankYamlBlock = blankYamlBlock;
 exports.parseFlagsData = parseFlagsData;
@@ -40,6 +41,28 @@ function parseSectionPath(value, fallback) {
         .map((p) => p.trim())
         .filter((p) => p.length > 0);
     return parts.length ? parts : [...fallback];
+}
+// A file can override the section paths for itself with a comment
+// directive, so only specially-marked files deviate from the
+// settings/defaults:
+//   ' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS
+// Either key may appear alone. The first directive line wins.
+function parseSectionDirective(text) {
+    for (const line of text.split(/\r?\n/)) {
+        const m = /^\s*'\s*plantfsm:\s*(.*)$/.exec(line);
+        if (!m) {
+            continue;
+        }
+        const out = {};
+        for (const pair of m[1].split(/\s+/)) {
+            const kv = /^(flags|states)=(\S+)$/.exec(pair);
+            if (kv) {
+                out[kv[1]] = kv[2];
+            }
+        }
+        return out.flags || out.states ? out : undefined;
+    }
+    return undefined;
 }
 function extractYamlBlock(text) {
     const lines = text.split(/\r\n|\r|\n/);

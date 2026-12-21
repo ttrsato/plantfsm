@@ -8,13 +8,17 @@ const fs = require("fs");
 const labels_1 = require("./labels");
 const states_1 = require("./states");
 const yamlData_1 = require("./yamlData");
-// The flags / states sections may live anywhere in the YAML block;
-// the key paths come from the plantfsm.yaml.* settings.
+// The flags / states sections may live anywhere in the YAML block.
+// Key paths resolve as: per-file directive comment
+// (' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS), then the
+// plantfsm.yaml.* settings (resource-scoped, so a folder can
+// override), then the defaults.
 function sectionPathsFor(document) {
     const cfg = vscode.workspace.getConfiguration('plantfsm', document.uri);
+    const directive = (0, yamlData_1.parseSectionDirective)(document.getText());
     return {
-        flags: (0, yamlData_1.parseSectionPath)(cfg.get('yaml.flagsSection'), yamlData_1.DEFAULT_SECTION_PATHS.flags),
-        states: (0, yamlData_1.parseSectionPath)(cfg.get('yaml.statesSection'), yamlData_1.DEFAULT_SECTION_PATHS.states),
+        flags: (0, yamlData_1.parseSectionPath)(directive?.flags ?? cfg.get('yaml.flagsSection'), yamlData_1.DEFAULT_SECTION_PATHS.flags),
+        states: (0, yamlData_1.parseSectionPath)(directive?.states ?? cfg.get('yaml.statesSection'), yamlData_1.DEFAULT_SECTION_PATHS.states),
     };
 }
 const renderSource_1 = require("./renderSource");

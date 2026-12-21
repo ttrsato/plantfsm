@@ -1,6 +1,6 @@
 {
   "stateDiagram.openPreview.title": "PlantFSM: プレビューを開く",
   "stateDiagram.clearFocus.title": "PlantFSM: フォーカスを解除",
-  "configuration.flagsSection": "フラグ定義セクションの、`@startyaml` ブロック内でのキー パス（ドット区切り）。既定値: `flags`。例: `OUT.SIGDEF`。",
-  "configuration.statesSection": "ステートごとのフラグ値セクションの、`@startyaml` ブロック内でのキー パス（ドット区切り）。既定値: `states`。例: `OUT.SIGS`。"
+  "configuration.flagsSection": "フラグ定義セクションの、`@startyaml` ブロック内でのキー パス（ドット区切り）。既定値: `flags`。例: `OUT.SIGDEF`。フォルダ単位で設定でき、ファイル冒頭の `' plantfsm: flags=OUT.SIGDEF` でも上書きできます。",
+  "configuration.statesSection": "ステートごとのフラグ値セクションの、`@startyaml` ブロック内でのキー パス（ドット区切り）。既定値: `states`。例: `OUT.SIGS`。フォルダ単位で設定でき、ファイル冒頭の `' plantfsm: states=OUT.SIGS` でも上書きできます。"
 }

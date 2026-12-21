@@ -111,8 +111,13 @@ states:
 renamed and nested under other keys when the user's VSCode
 settings say so (`plantfsm.yaml.flagsSection` /
 `plantfsm.yaml.statesSection`, dot-separated key paths; the
-defaults are `flags` and `states` at the root). Example with both
-sections nested under `OUT`:
+defaults are `flags` and `states` at the root). The settings are
+resource-scoped, so a workspace folder can override them while
+everything else keeps the defaults; a single file can also
+override for itself with a directive comment
+`' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS` (either key may
+appear alone; the directive wins over settings). Example with
+both sections nested under `OUT`:
 
 ```yaml
 @startyaml

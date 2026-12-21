@@ -49,6 +49,31 @@ export function parseSectionPath(
   return parts.length ? parts : [...fallback];
 }
 
+// A file can override the section paths for itself with a comment
+// directive, so only specially-marked files deviate from the
+// settings/defaults:
+//   ' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS
+// Either key may appear alone. The first directive line wins.
+export function parseSectionDirective(
+  text: string
+): { flags?: string; states?: string } | undefined {
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*'\s*plantfsm:\s*(.*)$/.exec(line);
+    if (!m) {
+      continue;
+    }
+    const out: { flags?: string; states?: string } = {};
+    for (const pair of m[1].split(/\s+/)) {
+      const kv = /^(flags|states)=(\S+)$/.exec(pair);
+      if (kv) {
+        out[kv[1] as 'flags' | 'states'] = kv[2];
+      }
+    }
+    return out.flags || out.states ? out : undefined;
+  }
+  return undefined;
+}
+
 export interface FlagsData {
   flags: string[];
   // Extra attributes per flag (anything besides a scalar `default:` —

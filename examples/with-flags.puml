@@ -1,6 +1,17 @@
+' Flags — Moore-type outputs per state.
+'
+' Open the flags table (flag icon in the toolbar): rows are
+' states, columns are flags, the first row is the defaults.
+' Hover a cell to spotlight every state sharing that value.
+' Cells are editable; emptying a cell restores the default.
+' The composite state Running carries no values of its own —
+' only its inner states Fast / Slow do.
 @startuml
 hide empty description
-Idle : entry / motor off
+
+state Idle
+Idle: entry / motor off
+
 [*] --> Idle : !rst_n
 Idle --> Running : start [power == on] / motor()
 Running --> Idle : stop
@@ -17,13 +28,12 @@ flags:
   motor:
     default: 0
   alarm:
-    default: 1
+    default: 0
 states:
   Idle:
-    alarm: 1
   Fast:
     motor: 1
-    alarm: "temp > 80"
+    alarm: temp > 120
   Slow:
     motor: 1
 @endyaml

@@ -16,6 +16,7 @@ import {
   parseAliasFile,
   parseFlagsData,
   parseSectionPath,
+  parseSectionDirective,
   DEFAULT_SECTION_PATHS,
   SectionPaths,
   planDefaultValueEdit,
@@ -26,17 +27,21 @@ import {
   RangeEdit,
 } from './yamlData';
 
-// The flags / states sections may live anywhere in the YAML block;
-// the key paths come from the plantfsm.yaml.* settings.
+// The flags / states sections may live anywhere in the YAML block.
+// Key paths resolve as: per-file directive comment
+// (' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS), then the
+// plantfsm.yaml.* settings (resource-scoped, so a folder can
+// override), then the defaults.
 function sectionPathsFor(document: vscode.TextDocument): SectionPaths {
   const cfg = vscode.workspace.getConfiguration('plantfsm', document.uri);
+  const directive = parseSectionDirective(document.getText());
   return {
     flags: parseSectionPath(
-      cfg.get<string>('yaml.flagsSection'),
+      directive?.flags ?? cfg.get<string>('yaml.flagsSection'),
       DEFAULT_SECTION_PATHS.flags
     ),
     states: parseSectionPath(
-      cfg.get<string>('yaml.statesSection'),
+      directive?.states ?? cfg.get<string>('yaml.statesSection'),
       DEFAULT_SECTION_PATHS.states
     ),
   };
