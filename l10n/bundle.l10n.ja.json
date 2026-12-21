@@ -25,7 +25,6 @@
   "Border color": "枠線の色",
   "Line style": "線種",
   "Border style": "枠線の種類",
-  "Line thickness (number; empty = default)": "線の太さ（数値、空=標準）",
   "Not specified": "指定なし",
   "Bold": "太線",
   "Dashed": "破線",
@@ -77,7 +76,6 @@
   "Move up (renumber priorities)": "上へ（優先順位を振り直す）",
   "Move down (renumber priorities)": "下へ（優先順位を振り直す）",
   "Restore hidden transitions": "隠した遷移を戻す",
-  "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.": "状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら入力遷移を全部、Ctrl+Shift+クリックなら出力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開",
   "Incoming transitions": "入ってくる遷移",
   "No incoming transitions": "入ってくる遷移はありません",
   "Show incoming": "入力側を表示",
@@ -96,5 +94,8 @@
   "Next (inner)": "Next（内側）",
   "Double-click to focus this state": "ダブルクリックでこのステートにフォーカス",
   "Zoom to focused area": "フォーカス範囲に拡大表示",
-  "Expand aliases": "エイリアスを展開"
+  "Expand aliases": "エイリアスを展開",
+  "Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states. Shift+drag (or right-drag) zooms to a rectangle.": "状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら入力遷移を全部、Ctrl+Shift+クリックなら出力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開。Shift+ドラッグ（または右ドラッグ）で矩形範囲を拡大",
+  "Thickness": "太さ",
+  "Direction": "向き"
 }

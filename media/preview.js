@@ -11,8 +11,8 @@ const vscode = acquireVsCodeApi();
 // string table predates those keys and the UI would fall back to
 // English even in a Japanese VSCode.
 const JA_FALLBACK = {
-  'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.':
-    '状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら入力遷移を全部、Ctrl+Shift+クリックなら出力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開',
+  'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states. Shift+drag (or right-drag) zooms to a rectangle.':
+    '状態やアークを左クリックで該当行へジャンプ、右クリックで属性編集（コードに反映されます）。状態を Ctrl+クリックでフォーカス表示。Shift+クリックでアークを一時的に隠す（状態なら入力遷移を全部、Ctrl+Shift+クリックなら出力遷移を全部）。Alt+クリックで複合状態を折り畳み／展開。Shift+ドラッグ（または右ドラッグ）で矩形範囲を拡大',
   'Labels hidden (overview). Hover an arc to see its condition. Left-click jumps, right-click edits attributes.':
     'ラベル非表示（全体表示）。アークにマウスを乗せると条件が出ます。左クリックでジャンプ、右クリックで属性編集',
   'Outgoing transitions': '出ていく遷移',
@@ -43,6 +43,8 @@ const JA_FALLBACK = {
   'Expand aliases': 'エイリアスを展開',
   'Split: side': '分割: 左右',
   'Split: bottom': '分割: 上下',
+  Thickness: '太さ',
+  Direction: '向き',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -1446,7 +1448,7 @@ function renderFocusPanel() {
 let helpVisible = false;
 
 function usageText() {
-  return s('Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.');
+  return s('Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states. Shift+drag (or right-drag) zooms to a rectangle.');
 }
 
 function restoreStatusHint() {
@@ -1697,14 +1699,22 @@ document.addEventListener('auxclick', (ev) => {
   }
 });
 
-// Right-button drag on the diagram zooms to the dragged
-// rectangle (shown while dragging). A plain right-click still
-// opens the attribute editor: contextmenu actions on the
-// diagram are deferred until mouseup and cancelled if the
-// press turned into a drag. (contextmenu fires on mousedown
-// on Windows/Linux, on mouseup on macOS; both orders are
-// handled.)
-const rightDrag = { down: false, dragging: false, justDragged: false, pending: null, x: 0, y: 0 };
+// Dragging a rectangle on the diagram zooms to it (shown while
+// dragging): right-button drag, or Shift+left-drag — the latter
+// is the trackpad-friendly route (two-finger press-and-drag is
+// awkward and summons the context menu). A plain right-click
+// still opens the attribute editor: contextmenu actions on the
+// diagram are deferred until mouseup and cancelled if the press
+// turned into a drag. (contextmenu fires on mousedown on
+// Windows/Linux, on mouseup on macOS; both orders are handled.)
+// Shift+click without dragging still hides transitions.
+const rightDrag = { down: false, dragging: false, justDragged: false, pending: null, x: 0, y: 0, button: 2 };
+if (outEl) {
+  // No webview context menu (Copy etc.) over the diagram.
+  outEl.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+  });
+}
 let dragRectEl = null;
 function contextAction(ev, fn) {
   ev.preventDefault();
@@ -1720,9 +1730,16 @@ function contextAction(ev, fn) {
   fn();
 }
 document.addEventListener('mousedown', (ev) => {
-  if (ev.button !== 2 || !outEl.contains(ev.target)) {
+  const isRight = ev.button === 2;
+  const isShiftLeft =
+    ev.button === 0 && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+  if ((!isRight && !isShiftLeft) || !outEl.contains(ev.target)) {
     return;
   }
+  if (isShiftLeft) {
+    ev.preventDefault();
+  }
+  rightDrag.button = ev.button;
   rightDrag.down = true;
   rightDrag.dragging = false;
   rightDrag.justDragged = false;
@@ -1757,7 +1774,7 @@ document.addEventListener('mousemove', (ev) => {
   dragRectEl.style.height = Math.abs(ev.clientY - rightDrag.y) + 'px';
 });
 document.addEventListener('mouseup', (ev) => {
-  if (ev.button !== 2 || !rightDrag.down) {
+  if (!rightDrag.down || ev.button !== rightDrag.button) {
     return;
   }
   const wasDragging = rightDrag.dragging;
@@ -1780,6 +1797,16 @@ document.addEventListener('mouseup', (ev) => {
     pending();
   }
 });
+document.addEventListener(
+  'click',
+  (ev) => {
+    if (rightDrag.justDragged && ev.button === 0) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  },
+  true
+);
 function zoomToClientRect(cx1, cy1, cx2, cy2) {
   const svg = outEl.querySelector('svg');
   if (!svg || Math.abs(cx2 - cx1) < 10 || Math.abs(cy2 - cy1) < 10) {
@@ -2753,9 +2780,22 @@ function defsFor(kind) {
           ]
     );
     return head.concat([
-      { key: 'color', label: s('Line color'), type: 'color' },
-      { key: 'lineStyle', label: s('Line style'), type: 'select', options: LINE_STYLE_OPTS },
-      { key: 'thickness', label: s('Line thickness (number; empty = default)') },
+      { key: 'color', label: s('Line color'), type: 'color', row: 'line' },
+      { key: 'lineStyle', label: s('Line style'), type: 'select', options: LINE_STYLE_OPTS, row: 'line' },
+      { key: 'thickness', label: s('Thickness'), row: 'line' },
+      {
+        key: 'direction',
+        label: s('Direction'),
+        type: 'select',
+        options: [
+          ['', 'Not specified'],
+          ['up', 'up'],
+          ['down', 'down'],
+          ['left', 'left'],
+          ['right', 'right'],
+        ],
+        row: 'line',
+      },
     ]);
   }
   const mid =
@@ -2777,9 +2817,9 @@ function defsFor(kind) {
   return [{ key: 'name', label: s('Name (renaming replaces all occurrences)') }]
     .concat(mid)
     .concat([
-      { key: 'bg', label: s('Background color'), type: 'color' },
-      { key: 'lineColor', label: s('Border color'), type: 'color' },
-      { key: 'lineStyle', label: s('Border style'), type: 'select', options: LINE_STYLE_OPTS },
+      { key: 'bg', label: s('Background color'), type: 'color', row: 'stateLine' },
+      { key: 'lineColor', label: s('Border color'), type: 'color', row: 'stateLine' },
+      { key: 'lineStyle', label: s('Border style'), type: 'select', options: LINE_STYLE_OPTS, row: 'stateLine' },
     ]);
 }
 
@@ -2867,6 +2907,26 @@ function buildForm() {
     );
     editorEl.appendChild(modeRow);
   }
+  let rowContainer = null;
+  let rowKey = null;
+  const appendField = (lab, def) => {
+    if (def.row) {
+      if (rowKey !== def.row || !rowContainer) {
+        rowContainer = document.createElement('div');
+        rowContainer.style.cssText =
+          'display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;';
+        editorEl.appendChild(rowContainer);
+        rowKey = def.row;
+      }
+      lab.style.flex = '1 1 90px';
+      lab.style.minWidth = '0';
+      rowContainer.appendChild(lab);
+    } else {
+      rowContainer = null;
+      rowKey = null;
+      editorEl.appendChild(lab);
+    }
+  };
   defs.forEach((def) => {
     const lab = document.createElement('label');
     lab.textContent = def.label;
@@ -2960,7 +3020,7 @@ function buildForm() {
       wrap.appendChild(row);
       wrap.appendChild(popup);
       lab.appendChild(wrap);
-      editorEl.appendChild(lab);
+      appendField(lab, def);
       paint();
       return;
     }
@@ -2985,8 +3045,12 @@ function buildForm() {
       input.type = 'text';
       input.value = (msg.values && msg.values[def.key]) || '';
     }
+    if (def.row) {
+      input.style.width = '100%';
+      input.style.boxSizing = 'border-box';
+    }
     lab.appendChild(input);
-    editorEl.appendChild(lab);
+    appendField(lab, def);
   });
   // Composite states get a collapse / expand button: the reliable
   // route on platforms where Alt+click never reaches the webview

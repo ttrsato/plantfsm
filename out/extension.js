@@ -24,6 +24,9 @@ function sectionPathsFor(document) {
 const renderSource_1 = require("./renderSource");
 const edits_1 = require("./edits");
 const panels = new Map();
+// Retarget callbacks: a preview follows the active PlantUML source,
+// so switching editor tabs switches the diagram too.
+const panelRetarget = new Map();
 const timers = new Map();
 const labelVisibility = new Map();
 const commentVisibility = new Map();
@@ -42,7 +45,7 @@ const WEBVIEW_KEYS = [
     'PlantUML engine failed to load: ',
     'Render error: ',
     '(previous diagram kept)',
-    'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states.',
+    'Left-click a state or arc to jump to its line. Right-click to edit its attributes (written back to the code). Ctrl+click a state to focus on it. Shift+click an arc to hide it temporarily; Shift+click a state hides its incoming transitions, Ctrl+Shift+click hides its outgoing ones. Alt+click a composite state to collapse or expand its sub-states. Shift+drag (or right-drag) zooms to a rectangle.',
     'Outgoing transitions',
     'From',
     'To',
@@ -93,7 +96,8 @@ const WEBVIEW_KEYS = [
     'Border color',
     'Line style',
     'Border style',
-    'Line thickness (number; empty = default)',
+    'Thickness',
+    'Direction',
     'Not specified',
     'Bold',
     'Dashed',
@@ -193,6 +197,18 @@ function activate(context) {
                 sendCursorLine(key, -1);
             }
         }
+        // Follow the source: switching to another PlantUML file
+        // retargets the preview to it (unless it already has one).
+        const doc = editor.document;
+        const isPlantUml = doc.languageId === 'plantuml' ||
+            /\.(puml|pu|plantuml|iuml)$/i.test(doc.fileName);
+        if (isPlantUml && panels.size > 0 && !panels.has(activeKey)) {
+            const keys = [...panelRetarget.keys()];
+            const retarget = panelRetarget.get(keys[keys.length - 1]);
+            if (retarget) {
+                retarget(doc);
+            }
+        }
     }));
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
         if (!e.affectsConfiguration('plantfsm')) {
@@ -221,8 +237,24 @@ function deactivate() {
         clearTimeout(t);
     }
 }
-function openPreview(context, document) {
-    const key = document.uri.toString();
+async function jumpToLine(document, line) {
+    const doc = await vscode.workspace.openTextDocument(document.uri);
+    // Reveal in the editor's existing group without taking
+    // keyboard focus: showing + focusing resized the editor
+    // groups (code window grew, preview shrank) on row clicks.
+    const existing = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === document.uri.toString());
+    const editor = await vscode.window.showTextDocument(doc, {
+        viewColumn: existing?.viewColumn ?? vscode.ViewColumn.One,
+        preserveFocus: true,
+    });
+    const clamped = Math.max(0, Math.min(line, doc.lineCount - 1));
+    const pos = new vscode.Position(clamped, 0);
+    editor.selection = new vscode.Selection(pos, pos);
+    editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+}
+function openPreview(context, initialDocument) {
+    let document = initialDocument;
+    let key = document.uri.toString();
     const existing = panels.get(key);
     if (existing) {
         existing.reveal(vscode.ViewColumn.Beside);
@@ -235,8 +267,25 @@ function openPreview(context, document) {
         localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'media')],
     });
     panels.set(key, panel);
+    const retarget = (doc) => {
+        const newKey = doc.uri.toString();
+        if (newKey === key) {
+            return;
+        }
+        panels.delete(key);
+        panelRetarget.delete(key);
+        document = doc;
+        key = newKey;
+        panels.set(key, panel);
+        panelRetarget.set(key, retarget);
+        panel.title = `PlantFSM: ${path.basename(doc.fileName)}`;
+        void ensureHideEmptyDescription(doc);
+        sendUpdate(doc);
+    };
+    panelRetarget.set(key, retarget);
     panel.onDidDispose(() => {
         panels.delete(key);
+        panelRetarget.delete(key);
         labelVisibility.delete(key);
         commentVisibility.delete(key);
         collapseState.delete(key);
@@ -247,6 +296,9 @@ function openPreview(context, document) {
     void ensureHideEmptyDescription(document);
     panel.webview.onDidReceiveMessage(async (msg) => {
         if (msg.type === 'select' && typeof msg.line === 'number') {
+            // Editing an attribute also moves the source cursor to the
+            // selected state / transition line.
+            void jumpToLine(document, msg.line);
             const text = document.getText();
             const lines = text.split(/\r\n|\r|\n/);
             const kind = msg.kind || '';
@@ -357,19 +409,7 @@ function openPreview(context, document) {
             sendUpdate(document);
         }
         else if (msg.type === 'jump' && typeof msg.line === 'number') {
-            const doc = await vscode.workspace.openTextDocument(document.uri);
-            // Reveal in the editor's existing group without taking
-            // keyboard focus: showing + focusing resized the editor
-            // groups (code window grew, preview shrank) on row clicks.
-            const existing = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === document.uri.toString());
-            const editor = await vscode.window.showTextDocument(doc, {
-                viewColumn: existing?.viewColumn ?? vscode.ViewColumn.One,
-                preserveFocus: true,
-            });
-            const line = Math.max(0, Math.min(msg.line, doc.lineCount - 1));
-            const pos = new vscode.Position(line, 0);
-            editor.selection = new vscode.Selection(pos, pos);
-            editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+            await jumpToLine(document, msg.line);
         }
         else if (msg.type === 'focusActive') {
             void vscode.commands.executeCommand('setContext', 'plantfsm.focusActive', !!msg.active);
@@ -435,6 +475,10 @@ async function applyAttributeEdit(document, msg) {
             color: String(values.color || ''),
             lineStyle: String(values.lineStyle || ''),
             thickness: String(values.thickness || ''),
+            // Undefined (stale webview) keeps the line's direction.
+            direction: values.direction !== undefined
+                ? String(values.direction)
+                : undefined,
         };
         // A form without the priority field (stale webview) must not
         // drop an existing priority: fall back to the current line's.

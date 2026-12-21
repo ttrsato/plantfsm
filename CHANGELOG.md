@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.27.0
+
+- The preview follows the active PlantUML source: switching
+  editor tabs switches the diagram.
+- Right-click attribute editing also moves the source cursor
+  to the selected state / transition line.
+- Edit form: line color / style / thickness on one row, plus
+  a transition direction field (up / down / left / right).
+- Rectangle zoom also works with Shift+left-drag (trackpad
+  friendly), and the webview context menu no longer appears
+  over the diagram.
+
 ## 0.26.1
 
 - Custom YAML section paths now deviate only where specially

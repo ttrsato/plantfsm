@@ -192,12 +192,36 @@ export interface ArrowStyle {
   color: string;
   lineStyle: string; // '' | 'dashed' | 'dotted' | 'bold'
   thickness: string; // '' or a number as string
+  // '' | 'up' | 'down' | 'left' | 'right'; undefined = keep the
+  // direction already on the line (stale webview without the field).
+  direction?: string;
 }
 
 const ARROW_RE = /-\[[^\]]*\][a-z]*-+>|--?[a-z]*-*>/;
+const DIRECTIONS: Record<string, string> = {
+  up: 'up',
+  down: 'down',
+  left: 'left',
+  right: 'right',
+  u: 'up',
+  d: 'down',
+  l: 'left',
+  r: 'right',
+};
+
+export function arrowDirectionOf(token: string): string {
+  const m =
+    token.match(/^-\[[^\]]*\]([a-z]*)-+>$/) ||
+    token.match(/^--?([a-z]*)-*>$/);
+  return m ? DIRECTIONS[m[1]] || '' : '';
+}
 
 export function parseArrowStyle(line: string): ArrowStyle {
-  const out: ArrowStyle = { color: '', lineStyle: '', thickness: '' };
+  const out: ArrowStyle = { color: '', lineStyle: '', thickness: '', direction: '' };
+  const arrow = line.match(ARROW_RE);
+  if (arrow) {
+    out.direction = arrowDirectionOf(arrow[0]);
+  }
   const start = line.indexOf('-[');
   if (start < 0) {
     return out;
@@ -228,14 +252,10 @@ export function rewriteArrowStyle(line: string, style: ArrowStyle): string {
     return line;
   }
   const token = m[0];
-  let direction = '';
-  const dirBracket = token.match(/^-\[[^\]]*\]([a-z]*)-+>$/);
-  const dirPlain = token.match(/^--?([a-z]*)-*>$/);
-  if (dirBracket) {
-    direction = dirBracket[1];
-  } else if (dirPlain) {
-    direction = dirPlain[1];
-  }
+  const direction =
+    style.direction !== undefined
+      ? DIRECTIONS[style.direction.trim()] || ''
+      : arrowDirectionOf(token);
   const parts: string[] = [];
   if (style.color.trim()) {
     const c = style.color.trim();

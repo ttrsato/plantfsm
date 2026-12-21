@@ -18,14 +18,16 @@ shown as tooltips and an editable matrix.
 
 - **Live preview** — renders offline in a Webview with the bundled
   @plantuml/core (no Java or Graphviz needed), updates as you type.
+  Switching to another PlantUML source file switches the preview
+  to it.
 - **Click to jump** — click a state or a transition arc to jump to the
   corresponding source line. Conversely, placing the text-editor
   cursor on a transition (or state-definition) line highlights the
   corresponding arc (or state) in the preview.
 - **Review aids** — show/hide transition labels and state comments
   (hover to peek), trackpad pinch / Ctrl+wheel to zoom, `f`
-  key to fit. Right-button drag on the diagram shows a
-  rectangle and zooms to that area on release (a plain
+  key to fit. Shift+drag (or right-button drag) on the diagram
+  shows a rectangle and zooms to that area on release (a plain
   right-click still opens the attribute editor). Ctrl+click
   a state to focus on it: its neighbours
   and the transitions between them stay bright and the rest of
@@ -116,8 +118,9 @@ specified in [FORMAT.md](FORMAT.md).
 ## Usage
 
 - **Left-click** a state/arc: jump to its source line.
-- **Right-click**: edit attributes (label, comment, colours, styles).
-  **Right-button drag**: zoom to the dragged rectangle.
+- **Right-click**: edit attributes (label, comment, colours, styles,
+  transition direction); the source cursor moves to that line.
+  **Shift+drag / right-button drag**: zoom to the dragged rectangle.
 - **Toolbar** (icons; text is in the tooltips): tag = transition
   labels, bubble = state comments, flag = flags matrix,
   eye = restore hidden transitions. Help ("?") is at the far

@@ -14,6 +14,7 @@ exports.rewriteTransitionLine = rewriteTransitionLine;
 exports.findDescriptionLines = findDescriptionLines;
 exports.extractStateDescription = extractStateDescription;
 exports.planStateDescriptionEdits = planStateDescriptionEdits;
+exports.arrowDirectionOf = arrowDirectionOf;
 exports.parseArrowStyle = parseArrowStyle;
 exports.rewriteArrowStyle = rewriteArrowStyle;
 exports.findStateDeclaration = findStateDeclaration;
@@ -165,8 +166,27 @@ function planStateDescriptionEdits(lines, shortName, sourceLine, comment) {
     return ops;
 }
 const ARROW_RE = /-\[[^\]]*\][a-z]*-+>|--?[a-z]*-*>/;
+const DIRECTIONS = {
+    up: 'up',
+    down: 'down',
+    left: 'left',
+    right: 'right',
+    u: 'up',
+    d: 'down',
+    l: 'left',
+    r: 'right',
+};
+function arrowDirectionOf(token) {
+    const m = token.match(/^-\[[^\]]*\]([a-z]*)-+>$/) ||
+        token.match(/^--?([a-z]*)-*>$/);
+    return m ? DIRECTIONS[m[1]] || '' : '';
+}
 function parseArrowStyle(line) {
-    const out = { color: '', lineStyle: '', thickness: '' };
+    const out = { color: '', lineStyle: '', thickness: '', direction: '' };
+    const arrow = line.match(ARROW_RE);
+    if (arrow) {
+        out.direction = arrowDirectionOf(arrow[0]);
+    }
     const start = line.indexOf('-[');
     if (start < 0) {
         return out;
@@ -198,15 +218,9 @@ function rewriteArrowStyle(line, style) {
         return line;
     }
     const token = m[0];
-    let direction = '';
-    const dirBracket = token.match(/^-\[[^\]]*\]([a-z]*)-+>$/);
-    const dirPlain = token.match(/^--?([a-z]*)-*>$/);
-    if (dirBracket) {
-        direction = dirBracket[1];
-    }
-    else if (dirPlain) {
-        direction = dirPlain[1];
-    }
+    const direction = style.direction !== undefined
+        ? DIRECTIONS[style.direction.trim()] || ''
+        : arrowDirectionOf(token);
     const parts = [];
     if (style.color.trim()) {
         const c = style.color.trim();
