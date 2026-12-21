@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.30.0
+
+- Save button (floppy icon) at the left end of the
+  toolbar. Choosing PNG or SVG writes the diagram as
+  currently displayed next to the source file, with the
+  same base name and the chosen extension (PNG at 2x on
+  white). An existing file is overwritten.
+
 ## 0.29.2
 
 - With the Alias checkbox on, the label box is a single

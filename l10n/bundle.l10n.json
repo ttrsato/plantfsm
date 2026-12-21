@@ -109,5 +109,7 @@
   "Event": "Event",
   "Action": "Action",
   "Alias": "Alias",
-  "Label definition": "Label definition"
+  "Label definition": "Label definition",
+  "Save diagram": "Save diagram",
+  "Saved: {0}": "Saved: {0}"
 }

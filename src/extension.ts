@@ -160,6 +160,7 @@ const WEBVIEW_KEYS = [
   'Action',
   'Alias',
   'Label definition',
+  'Save diagram',
   'Not specified',
   'Bold',
   'Dashed',
@@ -501,6 +502,27 @@ function openPreview(
     } else if (msg.type === 'toggleLabels') {
       labelVisibility.set(key, !(labelVisibility.get(key) ?? true));
       sendUpdate(document);
+    } else if (msg.type === 'saveDiagram') {
+      // Same directory and base name as the source file,
+      // with the chosen extension. Overwrites if present.
+      const format = msg.format === 'png' ? 'png' : 'svg';
+      const srcPath = document.uri.fsPath;
+      const outPath = srcPath.replace(/\.[^.\\/]+$/, '') + '.' + format;
+      const data =
+        format === 'png'
+          ? Buffer.from(String(msg.data || ''), 'base64')
+          : Buffer.from(String(msg.data || ''), 'utf8');
+      try {
+        await vscode.workspace.fs.writeFile(
+          vscode.Uri.file(outPath),
+          data
+        );
+        void vscode.window.showInformationMessage(
+          vscode.l10n.t('Saved: {0}', outPath)
+        );
+      } catch (e) {
+        void vscode.window.showErrorMessage(String(e));
+      }
     } else if (msg.type === 'setPref') {
       if (
         prefStore &&

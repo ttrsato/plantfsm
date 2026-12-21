@@ -57,6 +57,7 @@ const JA_FALLBACK = {
   Action: 'アクション',
   Alias: 'エイリアス',
   'Label definition': 'ラベル定義',
+  'Save diagram': 'ダイヤグラムを保存',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -99,6 +100,11 @@ const ICONS = {
     '<path d="M4 14V2.5"/>' +
       '<path d="M4 3c2.5-1.2 4.5 1 8 0v5c-3.5 1-5.5-1.2-8 0"/>'
   ),
+  save: ICON(
+    '<path d="M2.5 2.5h9L13.5 4.5v9h-11z"/>' +
+      '<path d="M4.5 2.5v4h6v-4"/>' +
+      '<path d="M4.5 13.5v-5h7v5"/>'
+  ),
   eye: ICON(
     '<path d="M1.5 8S4 4 8 4s6.5 4 6.5 4-2.5 4-6.5 4S1.5 8 1.5 8z"/>' +
       '<circle cx="8" cy="8" r="2"/>'
@@ -125,6 +131,111 @@ function setBtnIcon(btn, icon, title) {
   btn.title = title;
   btn.setAttribute('aria-label', title);
 }
+const saveBtn = document.createElement('button');
+saveBtn.id = 'saveDiagram';
+saveBtn.type = 'button';
+setBtnIcon(saveBtn, 'save', s('Save diagram'));
+{
+  const toolbarEl = document.getElementById('toolbar');
+  if (toolbarEl) {
+    toolbarEl.insertBefore(saveBtn, toolbarEl.firstChild);
+  }
+}
+let saveMenu = null;
+function closeSaveMenu() {
+  if (saveMenu) {
+    saveMenu.remove();
+    saveMenu = null;
+    document.removeEventListener('mousedown', saveMenuOutside, true);
+  }
+}
+function saveMenuOutside(ev) {
+  if (saveMenu && !saveMenu.contains(ev.target) && ev.target !== saveBtn) {
+    closeSaveMenu();
+  }
+}
+function diagramSvgText() {
+  const svg = outEl.querySelector('svg');
+  if (!svg) {
+    return null;
+  }
+  const clone = svg.cloneNode(true);
+  clone.querySelectorAll('path.hit').forEach((el) => el.remove());
+  clone.removeAttribute('style');
+  const vb = (clone.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    clone.setAttribute('width', String(Math.round(vb[2])));
+    clone.setAttribute('height', String(Math.round(vb[3])));
+  }
+  if (!clone.getAttribute('xmlns')) {
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  }
+  return {
+    text: new XMLSerializer().serializeToString(clone),
+    width: vb[2] || 800,
+    height: vb[3] || 600,
+  };
+}
+function exportDiagram(format) {
+  const info = diagramSvgText();
+  if (!info) {
+    return;
+  }
+  if (format === 'svg') {
+    vscode.postMessage({ type: 'saveDiagram', format, data: info.text });
+    return;
+  }
+  const scale = Math.min(2, 8000 / Math.max(info.width, info.height));
+  const img = new Image();
+  // data: URL, not blob: — the webview CSP allows img-src data:.
+  const url =
+    'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(info.text);
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(info.width * scale);
+    canvas.height = Math.round(info.height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    vscode.postMessage({
+      type: 'saveDiagram',
+      format,
+      data: canvas.toDataURL('image/png').split(',')[1],
+    });
+  };
+  img.src = url;
+}
+saveBtn.addEventListener('click', () => {
+  if (saveMenu) {
+    closeSaveMenu();
+    return;
+  }
+  saveMenu = document.createElement('div');
+  saveMenu.id = 'saveMenu';
+  const r = saveBtn.getBoundingClientRect();
+  saveMenu.style.cssText =
+    'position:fixed;z-index:60;min-width:90px;padding:4px;' +
+    'background:var(--vscode-menu-background,#252526);' +
+    'color:var(--vscode-menu-foreground,#ccc);' +
+    'border:1px solid var(--vscode-menu-border,#454545);' +
+    `left:${r.left}px;top:${r.bottom + 2}px;`;
+  ['PNG', 'SVG'].forEach((fmt) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.textContent = fmt;
+    item.style.cssText =
+      'display:block;width:100%;text-align:left;background:none;' +
+      'border:none;color:inherit;font:inherit;padding:4px 8px;cursor:pointer;';
+    item.addEventListener('click', () => {
+      closeSaveMenu();
+      exportDiagram(fmt.toLowerCase());
+    });
+    saveMenu.appendChild(item);
+  });
+  document.body.appendChild(saveMenu);
+  document.addEventListener('mousedown', saveMenuOutside, true);
+});
 setBtnIcon(toggleBtn, 'labels', s('Hide transition labels'));
 setBtnIcon(toggleCommentsBtn, 'comments', s('Hide state comments'));
 setBtnIcon(toggleFlagsBtn, 'flags', s('Flags'));
@@ -2133,6 +2244,7 @@ async function render(text) {
       if (helpBtn) {
         helpBtn.title = s('Show usage');
       }
+      saveBtn.title = s('Save diagram');
       if (zoomFitBtn) {
         zoomFitBtn.textContent = s('Fit to screen');
         zoomInBtn.title = s('Zoom in');
