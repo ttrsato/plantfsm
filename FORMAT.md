@@ -10,8 +10,12 @@ in a single file:
 2. `@startyaml` … `@endyaml` — extra structured data (flags), placed
    **after** `@enduml`.
 
-Plain PlantUML tools ignore the YAML block. The extension reads both:
-the diagram is drawn from `@startuml`, the flag data from `@startyaml`.
+The diagram part is standard PlantUML, so other PlantUML tools can
+open the file as a state diagram. Note that `@startyaml` is PlantUML's
+own YAML-diagram syntax: depending on the tool, the data block may be
+rendered as a second (YAML) diagram rather than ignored. The extension
+reads both: the diagram is drawn from `@startuml`, the flag data from
+`@startyaml`.
 
 ### File header (copyright, project info)
 
