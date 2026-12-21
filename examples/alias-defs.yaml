@@ -1,0 +1,6 @@
+# Alias definitions for alias-file.puml.
+# A bare label map: label: "display string"
+open_req: "handle_turned && !locked"
+close_req: "door_pushed || timeout"
+lock_req: "key_turned && door_closed"
+unlock_req: "this file loses to the inline definition"

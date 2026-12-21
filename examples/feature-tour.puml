@@ -2,22 +2,35 @@
 '
 ' Things to try in the preview:
 ' - Alt+click the composite Active: collapse it — sub-states
-'   hide, outside transitions point at Active, a + badge shows.
-'   Alt+click again to expand.
+'   hide, outside transitions point at Active, and a
+'   "▸ sub-states" marker appears (click it to expand).
+'   On Linux, use the collapse button in the right-click
+'   edit form instead.
 ' - Ctrl+click a state (e.g. Fetch): focus view — the state,
-'   its neighbours and their transitions stay bright.
+'   its neighbours and their transitions stay bright, and
+'   the focus table lists Next transitions (switch to Prev
+'   with the button; double-click a row to move focus).
+'   Press f to zoom to the highlighted area.
 ' - Shift+click an arc: hide it temporarily (view-only).
 '   Shift+click a state hides all its incoming transitions,
-'   Ctrl+Shift+click all its outgoing ones. The toolbar
-'   button restores everything hidden.
-' - Open the flags table (toolbar) and hover a cell:
-'   states sharing that value light up. Try burst_len = 4
-'   (Fetch and Store) or bus_master = 0 (the default group).
-'   The composite state Active has no flag values of its
-'   own — only its inner states do.
+'   Ctrl+Shift+click all its outgoing ones. The eye button
+'   in the toolbar restores everything hidden.
+' - Right-drag on the diagram: zoom to the dragged
+'   rectangle. Middle-drag pans; f fits the whole diagram.
+' - Open the flags table (flag icon in the toolbar) and
+'   hover a cell: states sharing that value light up. Try
+'   burst_len = 4 (Fetch and Store) or bus_master = 0
+'   (the default group). The composite state Active has
+'   no flag values of its own — only its inner states do.
 ' - Right-click a state or an arc to edit its attributes.
-' - Toggle the toolbar buttons to hide labels / comments,
+' - Toggle the toolbar icons to hide labels / comments,
 '   then hover to peek.
+'
+' More examples: traffic-light.puml (smallest),
+' uart-receiver.puml (priorities + aliases),
+' power-management.puml (nested composites),
+' alias-file.puml (aliases from an external file),
+' custom-sections.puml (renamed YAML sections).
 @startuml
 hide empty description
 

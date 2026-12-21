@@ -1,0 +1,26 @@
+' Aliases from an external file.
+'
+' The FILE entry under aliases: loads definitions from
+' alias-defs.yaml next to this file (a path relative to
+' the .puml file, or absolute). Hover an arc to see the
+' condition expanded. Editing alias-defs.yaml refreshes
+' the preview. Inline definitions win over the file's.
+@startuml
+hide empty description
+
+state Closed
+state Open
+state Locked
+
+[*] --> Closed
+Closed --> Open : open_req
+Open --> Closed : close_req
+Closed --> Locked : lock_req
+Locked --> Closed : unlock_req
+@enduml
+
+@startyaml
+aliases:
+  FILE: alias-defs.yaml
+  unlock_req: "key_valid && !alarm"
+@endyaml

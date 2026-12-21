@@ -1,0 +1,61 @@
+' Power management — nested composite states.
+'
+' Things to try:
+' - Alt+click On, then Alt+click Active inside it: collapse
+'   works at each level. The marker in the collapsed state
+'   expands it again. (On Linux, use the collapse button in
+'   the right-click edit form instead.)
+' - Ctrl+click Sleep: transitions entering through inner
+'   states are listed with a Prev (inner) column.
+' - Press f while focused: zoom to the highlighted area.
+'   Right-drag on the diagram zooms to any rectangle.
+@startuml
+hide empty description
+
+state Off
+Off: no power
+state On {
+  state Active {
+    state Run
+    Run: full speed
+    state Idle
+    Idle: clock gated, waiting for work
+    [*] --> Run
+    Run --> Idle : no_work
+    Idle --> Run : work_arrived
+  }
+  state Sleep {
+    state LightSleep
+    LightSleep: SRAM retained
+    state DeepSleep
+    DeepSleep: only wake logic powered
+    [*] --> LightSleep
+    LightSleep --> DeepSleep : idle_timeout
+    DeepSleep --> LightSleep : wake_event
+  }
+  [*] --> Active
+  Active --> Sleep : suspend_req
+  Sleep --> Active : resume_req
+}
+
+[*] --> Off
+Off --> On : power_on
+On --> Off : power_off
+@enduml
+
+@startyaml
+flags:
+  clk_en:
+    default: 0
+  pwr_domain_on:
+    default: 0
+    desc: main power domain
+states:
+  Run:
+    clk_en: 1
+    pwr_domain_on: 1
+  Idle:
+    pwr_domain_on: 1
+  LightSleep:
+    pwr_domain_on: 1
+@endyaml

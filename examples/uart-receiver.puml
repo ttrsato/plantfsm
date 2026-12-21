@@ -1,0 +1,70 @@
+' UART receiver — priorities and aliases.
+'
+' Things to try:
+' - Ctrl+click Data: outgoing transitions carry priorities
+'   (1. / 2. / OTHERS.). Reorder them with the arrow buttons
+'   in the focus table; the numbers are rewritten in source.
+' - Hover an arc: alias labels in the condition expand to
+'   their definitions. The alias button in the focus table
+'   toggles the same expansion there.
+' - Shift+click the Error state: its incoming transitions
+'   hide temporarily; restore them from the toolbar.
+@startuml
+hide empty description
+
+state Idle
+Idle: line is high, waiting for a start bit
+state StartBit
+StartBit: confirm the start bit at mid-bit
+state Data
+Data: shift in 8 bits, LSB first
+state StopBit
+StopBit: expect the stop bit
+state Done
+Done: byte ready
+state Error
+Error: framing error
+
+[*] --> Idle
+Idle --> StartBit : falling_edge
+StartBit --> Data : 1. mid_bit_low
+StartBit --> Idle : OTHERS. false_start
+Data --> StopBit : bit_count_done
+Data --> Error : 1. break_detected
+Data --> Data : 2. sample_bit
+StopBit --> Done : 1. stop_ok
+StopBit --> Error : OTHERS. stop_missing
+Done --> Idle : ack
+Error --> Idle : ack
+@enduml
+
+@startyaml
+flags:
+  rx_busy:
+    default: 0
+    desc: receiving a byte
+  rx_done:
+    default: 0
+  rx_error:
+    default: 0
+states:
+  StartBit:
+    rx_busy: 1
+  Data:
+    rx_busy: 1
+  StopBit:
+    rx_busy: 1
+  Done:
+    rx_done: 1
+  Error:
+    rx_error: 1
+aliases:
+  falling_edge: "rxd_d == 1 && rxd == 0"
+  mid_bit_low: "sample_cnt == HALF_BIT && rxd == 0"
+  false_start: "sample_cnt == HALF_BIT && rxd == 1"
+  bit_count_done: "bit_cnt == 4'd8"
+  break_detected: "rxd == 0 && break_cnt == 4'd10"
+  sample_bit: "sample_cnt == BIT_PERIOD"
+  stop_ok: "sample_cnt == BIT_PERIOD && rxd == 1"
+  stop_missing: "sample_cnt == BIT_PERIOD && rxd == 0"
+@endyaml

@@ -1,0 +1,46 @@
+' Traffic light — the smallest useful example.
+'
+' Things to try:
+' - Ctrl+click Green: the focus table lists its Next
+'   transitions; switch it to Prev with the button.
+' - Open the flags table: the lamp outputs are Moore-type
+'   flags, one value per state. Hover the red = 1 cell to
+'   light up every state where the red lamp is on.
+@startuml
+hide empty description
+
+state Green
+Green: go
+state Yellow
+Yellow: caution
+state Red
+Red: stop
+state RedYellow
+RedYellow: get ready
+
+[*] --> Red
+Red --> RedYellow : timer_done
+RedYellow --> Green : timer_done
+Green --> Yellow : timer_done
+Yellow --> Red : timer_done
+@enduml
+
+@startyaml
+flags:
+  red:
+    default: 0
+  yellow:
+    default: 0
+  green:
+    default: 0
+states:
+  Green:
+    green: 1
+  Yellow:
+    yellow: 1
+  Red:
+    red: 1
+  RedYellow:
+    red: 1
+    yellow: 1
+@endyaml

@@ -1,0 +1,39 @@
+' Custom YAML section names.
+'
+' By default the flags live under flags: / states:. If your
+' project keeps them elsewhere, point the settings at the
+' key paths instead:
+'
+'   "plantfsm.yaml.flagsSection": "OUT.SIGDEF",
+'   "plantfsm.yaml.statesSection": "OUT.SIGS"
+'
+' With those settings this file's matrix works as usual.
+' Without them, the flags table stays empty.
+@startuml
+hide empty description
+
+state Idle
+state Send
+state WaitAck
+
+[*] --> Idle
+Idle --> Send : tx_req
+Send --> WaitAck : byte_sent
+WaitAck --> Idle : ack_rx
+WaitAck --> Send : timeout
+@enduml
+
+@startyaml
+OUT:
+  SIGDEF:
+    tx_en:
+      default: 0
+    busy:
+      default: 0
+  SIGS:
+    Send:
+      tx_en: 1
+      busy: 1
+    WaitAck:
+      busy: 1
+@endyaml
