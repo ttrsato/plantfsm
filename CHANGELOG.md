@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.2
+
+- With the Alias checkbox on, the label box is a single
+  line; otherwise it stays multi-line.
+
 ## 0.29.1
 
 - Aliases are definable only while Label details is

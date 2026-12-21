@@ -2778,7 +2778,7 @@ function defsFor(kind, values) {
               key: 'aliasDef',
               label: s('Label definition'),
               type: 'textarea',
-              rows: 2,
+              rows: 3,
             },
           ]
         : [];
@@ -2789,7 +2789,9 @@ function defsFor(kind, values) {
               key: 'label',
               label: s('Label'),
               type: 'textarea',
-              rows: 3,
+              // With an alias, the label is a single token:
+              // one line. Otherwise multi-line as before.
+              rows: formState && formState.aliasChecked ? 1 : 3,
               aliasCheck: true,
             },
           ]
