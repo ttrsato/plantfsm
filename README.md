@@ -57,16 +57,24 @@ shown as tooltips and an editable matrix.
   edit form is open. The focus table can switch between the
   state's outgoing (Next) and incoming (Prev) transitions.
 - **Transition priority** — a label starting with `N. ` (a number)
-  or `OTHERS. ` ("otherwise") is read as a priority. The
-  transition edit form has a priority field (empty writes no
-  notation). The focus table's outgoing list is in priority
+  or `OTHERS. ` ("otherwise") is read as a priority. In the
+  transition edit form, the **Priority** checkbox in the title
+  row shows the priority field; unchecking it removes the
+  notation. The focus table's outgoing list is in priority
   order; reordering it with the ▲▼ buttons (or selecting a row
   and Shift+clicking another) renumbers the priorities
   1, 2, 3… in the source, with OTHERS pinned last. The
   incoming list has no reordering.
-- **Light editing** — right-click a state or transition to edit its
-  label, comment, colours, line style and transition direction in
-  place; the source cursor moves to that line.
+- **Light editing** — right-click a state or transition to edit it
+  in place; the source cursor moves to that line. The state form
+  edits the name in the title row, switches between one
+  description box and entry/exit/do/other fields with the
+  **Action definitions** checkbox, and keeps background/border
+  colours and border style in a collapsed **Attribute** category.
+  The transition form switches between one label box and
+  event/condition/action boxes with the **Label details**
+  checkbox, and likewise keeps line colour/style/thickness and
+  direction under **Attribute**.
 - **Flags (design data)** — a `@startyaml` block in the same `.puml`
   file holds per-state flag values — Moore-type outputs, in
   hardware terms (free-form strings: logic expressions and
@@ -94,7 +102,21 @@ shown as tooltips and an editable matrix.
   table, the `alias` toggle switches the Condition column
   between the raw labels and the expanded text. In a
   definition, a literal `\n` displays as a line break, and
-  runs of spaces collapse to a single space.
+  runs of spaces collapse to a single space. Definitions can
+  also be edited in the transition form: with **Label details**
+  off, the **Alias** checkbox next to the label box shows a
+  multi-line **Label definition** box whose text becomes the
+  alias body (unchecking removes the inline definition;
+  editing a FILE-sourced definition creates an inline
+  override).
+- **Save as image** — the save (floppy) icon at the left end of
+  the toolbar exports the diagram as PNG or SVG, by default to
+  the same folder and base name as the `.puml` file (an existing
+  file is overwritten). Selection/highlighting is removed for
+  the export, and both formats get a white background so the
+  diagram stays readable in documents, Markdown (including
+  dark-mode rendering) and VSCode's image preview. PNG is
+  rendered at 2× resolution.
 - **Built-in language support** — syntax highlighting tuned for
   state diagrams (keywords, arrows, `[*]`, colours, priorities,
   Verilog literals; the `@startyaml` block is highlighted as YAML)
@@ -122,9 +144,10 @@ specified in [FORMAT.md](FORMAT.md).
 - **Right-click**: edit attributes (label, comment, colours, styles,
   transition direction); the source cursor moves to that line.
   **Shift+drag / right-button drag**: zoom to the dragged rectangle.
-- **Toolbar** (icons; text is in the tooltips): tag = transition
-  labels, bubble = state comments, flag = flags matrix,
-  eye = restore hidden transitions. Help ("?") is at the far
+- **Toolbar** (icons; text is in the tooltips): floppy = save
+  diagram as PNG/SVG, tag = transition labels, bubble = state
+  comments, flag = flags matrix, eye = restore hidden
+  transitions. Help ("?") is at the far
   right, with the split-direction icon just left of it while
   a table is shown.
 - **Matrix**: click a cell to edit a value (written back to the
