@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.1
+
+- The "Action definitions" checkbox label no longer wraps.
+
 ## 0.28.0
 
 - State edit form reorganized: the state name is a text box

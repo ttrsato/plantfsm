@@ -2917,7 +2917,7 @@ function buildForm() {
     titleRow.appendChild(spacer);
     const actionLabel = document.createElement('label');
     actionLabel.style.cssText =
-      'display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;';
+      'display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;';
     const actionCheck = document.createElement('input');
     actionCheck.type = 'checkbox';
     actionCheck.id = 'actionDefsCheck';
