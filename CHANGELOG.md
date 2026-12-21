@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.30.1
+
+- Saved PNG/SVG no longer carries selection/highlight
+  (focus dimming, cursor-line arc, spotlight); the
+  on-screen emphasis is restored after export.
+- Exported SVG gets a white background (a transparent one
+  previews as black in VSCode's dark image viewer); PNG
+  already had one.
+
 ## 0.30.0
 
 - Save button (floppy icon) at the left end of the

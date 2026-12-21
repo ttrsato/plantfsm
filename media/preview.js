@@ -159,7 +159,11 @@ function diagramSvgText() {
   if (!svg) {
     return null;
   }
+  // Export without selection/highlight: restore the original
+  // styles, clone, then put the emphasis back on screen.
+  clearValueHighlight();
   const clone = svg.cloneNode(true);
+  restoreEmphasis();
   clone.querySelectorAll('path.hit').forEach((el) => el.remove());
   clone.removeAttribute('style');
   const vb = (clone.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
@@ -169,6 +173,20 @@ function diagramSvgText() {
   }
   if (!clone.getAttribute('xmlns')) {
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  }
+  // White background: a transparent SVG previews as black
+  // in VSCode's dark image viewer.
+  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    const bg = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'rect'
+    );
+    bg.setAttribute('x', String(vb[0]));
+    bg.setAttribute('y', String(vb[1]));
+    bg.setAttribute('width', String(vb[2]));
+    bg.setAttribute('height', String(vb[3]));
+    bg.setAttribute('fill', '#ffffff');
+    clone.insertBefore(bg, clone.firstChild);
   }
   return {
     text: new XMLSerializer().serializeToString(clone),
