@@ -29,9 +29,9 @@ Error: framing error
 Idle --> StartBit : falling_edge
 StartBit --> Data : 1. mid_bit_low
 StartBit --> Idle : OTHERS. false_start
-Data --> StopBit : bit_count_done
 Data --> Error : 1. break_detected
-Data --> Data : 2. sample_bit
+Data --> StopBit : 2. bit_count_done
+Data --> Data : 3. sample_bit
 StopBit --> Done : 1. stop_ok
 StopBit --> Error : OTHERS. stop_missing
 Done --> Idle : ack

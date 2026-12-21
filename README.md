@@ -158,12 +158,8 @@ Example files are in [examples/](examples/):
 
 - [traffic-light.puml](examples/traffic-light.puml) — the smallest
   useful example: focus table and Moore-type lamp flags.
-- [sample.puml](examples/sample.puml) — a motor controller with a
-  composite state: jump, edit, focus, collapse.
 - [with-flags.puml](examples/with-flags.puml) — the flags matrix:
   defaults row, editable cells, value spotlight.
-- [feature-tour.puml](examples/feature-tour.puml) — a DMA-style
-  controller walking through most preview features.
 - [uart-receiver.puml](examples/uart-receiver.puml) — transition
   priorities (`1.` / `2.` / `OTHERS.`) and aliases.
 - [alias-file.puml](examples/alias-file.puml) — alias definitions

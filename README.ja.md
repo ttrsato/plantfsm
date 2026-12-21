@@ -155,12 +155,8 @@ English documentation is in [README.md](README.md).
 
 - [traffic-light.puml](examples/traffic-light.puml) — 最小の例。
   フォーカステーブルと Moore 型のランプ出力フラグ
-- [sample.puml](examples/sample.puml) — 複合状態のあるモーター
-  コントローラ。ジャンプ、編集、フォーカス、折りたたみ
 - [with-flags.puml](examples/with-flags.puml) — フラグマトリクス。
   初期値の行、セル編集、同じ値のスポットライト
-- [feature-tour.puml](examples/feature-tour.puml) — DMA 風
-  コントローラでプレビュー機能を一通り試せます
 - [uart-receiver.puml](examples/uart-receiver.puml) — 遷移の
   優先順位（`1.` / `2.` / `OTHERS.`）とエイリアス
 - [alias-file.puml](examples/alias-file.puml) — 外部ファイル
