@@ -169,6 +169,9 @@ Example files are in [examples/](examples/):
 - [custom-sections.puml](examples/custom-sections.puml) — custom
   YAML section names (`OUT.SIGDEF` / `OUT.SIGS`) via the per-file
   directive comment.
+- [attributes.puml](examples/attributes.puml) — state and
+  transition colors and line styles, edited from the
+  Attribute category of the right-click form.
 
 ## Development
 

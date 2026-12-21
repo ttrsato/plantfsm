@@ -166,6 +166,9 @@ English documentation is in [README.md](README.md).
 - [custom-sections.puml](examples/custom-sections.puml) —
   ファイル指定コメントによる YAML セクション名のカスタマイズ
   （`OUT.SIGDEF` / `OUT.SIGS`）
+- [attributes.puml](examples/attributes.puml) — 状態と遷移の
+  色・線種。右クリック編集フォームの「属性」カテゴリから
+  編集できる例
 
 ## 開発
 

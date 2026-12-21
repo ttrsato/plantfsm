@@ -1,0 +1,32 @@
+' Attributes — colors and line styles, edited from the form.
+'
+' Things to try:
+' - Right-click the Alarm state: in the edit form, open the
+'   Attribute category (triangle) to change its background
+'   color, border color and border style. The form writes
+'   them back as #FFAAAA ##[dashed]red on the declaration.
+' - Right-click the red dashed arc into Alarm: line color,
+'   line style, thickness and direction (up/down/left/right)
+'   are in the same Attribute category, written back as
+'   -[#red,dashed,thickness=2]down->.
+' - Clear a field and apply to remove that attribute again;
+'   the rest of the source stays plain PlantUML text.
+@startuml
+hide empty description
+
+state Idle #E8F5E9
+Idle: waiting for a start command
+state Run ##[bold]green
+Run: motor running
+state Alarm #FFAAAA ##[dashed]red
+Alarm: over-temperature, motor stopped
+state Cooldown #FFF3E0 ##orange
+Cooldown: waiting until the temperature drops
+
+[*] --> Idle
+Idle -[#green,bold]-> Run : start
+Run -[#red,dashed,thickness=2]down-> Alarm : temp > 120
+Alarm -[#orange,dotted]-> Cooldown : acknowledged
+Cooldown --> Idle : temp < 60
+Run --> Idle : stop
+@enduml
