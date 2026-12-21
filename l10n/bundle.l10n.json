@@ -101,5 +101,13 @@
   "Alias definition (empty = no alias)": "Alias definition (empty = no alias)",
   "State": "State",
   "Action definitions": "Action definitions",
-  "Attribute": "Attribute"
+  "Attribute": "Attribute",
+  "Transition": "Transition",
+  "Label details": "Label details",
+  "Priority": "Priority",
+  "Label": "Label",
+  "Event": "Event",
+  "Action": "Action",
+  "Alias": "Alias",
+  "Label definition": "Label definition"
 }

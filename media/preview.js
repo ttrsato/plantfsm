@@ -49,6 +49,14 @@ const JA_FALLBACK = {
   State: '状態',
   'Action definitions': 'アクション定義',
   Attribute: '属性',
+  Transition: '遷移',
+  'Label details': 'ラベル詳細',
+  Priority: '優先順位',
+  Label: 'ラベル',
+  Event: 'イベント',
+  Action: 'アクション',
+  Alias: 'エイリアス',
+  'Label definition': 'ラベル定義',
 };
 const IS_JA =
   typeof navigator !== 'undefined' &&
@@ -2763,40 +2771,34 @@ function joinCommentJS(v) {
 
 function defsFor(kind, values) {
   if (kind === 'link') {
-    const priorityDef = {
-      key: 'priority',
-      label: s('Priority (number or OTHERS; empty = none)'),
-    };
     const aliasDef =
-      values && values.aliasName
+      formState && formState.aliasChecked
         ? [
             {
               key: 'aliasDef',
-              label:
-                s('Alias definition (empty = no alias)') +
-                ' — ' +
-                values.aliasName,
+              label: s('Label definition'),
               type: 'textarea',
               rows: 2,
             },
           ]
         : [];
-    const head = [priorityDef].concat(aliasDef).concat(
+    const head = (
       labelMode === 'single'
         ? [
             {
               key: 'label',
-              label: s('Label (event [guard] / action in one field; line breaks allowed)'),
+              label: s('Label'),
               type: 'textarea',
               rows: 3,
+              aliasCheck: true,
             },
           ]
         : [
-            { key: 'event', label: s('Event (line breaks allowed)'), type: 'textarea', rows: 2 },
-            { key: 'guard', label: s('Guard (inside [ ]; line breaks allowed)'), type: 'textarea', rows: 2 },
-            { key: 'action', label: s('Action (after /; line breaks allowed)'), type: 'textarea', rows: 2 },
+            { key: 'event', label: s('Event'), type: 'textarea', rows: 2, aliasCheck: true },
+            { key: 'guard', label: s('Condition'), type: 'textarea', rows: 2 },
+            { key: 'action', label: s('Action'), type: 'textarea', rows: 2 },
           ]
-    );
+    ).concat(aliasDef);
     return head.concat([
       { key: 'color', label: s('Line color'), type: 'color', row: 'line', cat: 'attribute' },
       { key: 'lineStyle', label: s('Line style'), type: 'select', options: LINE_STYLE_OPTS, row: 'line', cat: 'attribute' },
@@ -2849,6 +2851,12 @@ function collectFormValues() {
   if (nameEl) {
     values.name = nameEl.value;
   }
+  if (formState.kind === 'link') {
+    const priEl = document.getElementById('f-priority');
+    values.priority = priEl ? priEl.value : '';
+    const aliasEl = document.getElementById('f-aliasDef');
+    values.aliasDef = aliasEl ? aliasEl.value : '';
+  }
   defsFor(formState.kind, formState.values).forEach((def) => {
     const el = document.getElementById('f-' + def.key);
     if (el) {
@@ -2888,6 +2896,7 @@ let attributeCategoryOpen = false;
 function buildForm() {
   const msg = formState;
   selection = { kind: msg.kind, line: msg.line, name: msg.name || '' };
+  msg.priorityChecked = !!formState.priorityChecked;
   const defs = defsFor(msg.kind, msg.values);
   editorEl.innerHTML = '';
   const titleRow = document.createElement('div');
@@ -2931,8 +2940,55 @@ function buildForm() {
     );
     titleRow.appendChild(actionLabel);
   } else {
-    title.textContent = msg.title || s('Edit attributes');
+    title.textContent = s('Transition');
     titleRow.appendChild(title);
+    const lineSpan = document.createElement('span');
+    lineSpan.className = 'title';
+    lineSpan.textContent = `(line ${msg.line + 1})`;
+    titleRow.appendChild(lineSpan);
+    const spacer = document.createElement('span');
+    spacer.style.flex = '1';
+    titleRow.appendChild(spacer);
+    const mkCheck = (id, label, checked, onchange) => {
+      const lab = document.createElement('label');
+      lab.style.cssText =
+        'display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;';
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.id = id;
+      check.checked = checked;
+      check.addEventListener('change', () => onchange(check.checked));
+      lab.appendChild(check);
+      lab.appendChild(document.createTextNode(label));
+      return lab;
+    };
+    titleRow.appendChild(
+      mkCheck('priorityCheck', s('Priority'), !!msg.priorityChecked, (on) => {
+        formState.values = collectFormValues();
+        formState.priorityChecked = on;
+        if (!on) {
+          formState.values.priority = '';
+        }
+        buildForm();
+      })
+    );
+    if (msg.priorityChecked) {
+      const priInput = document.createElement('input');
+      priInput.id = 'f-priority';
+      priInput.type = 'text';
+      priInput.placeholder = '1 / OTHERS';
+      priInput.value = (msg.values && msg.values.priority) || '';
+      priInput.style.cssText = 'flex:0 0 84px;font:inherit;';
+      titleRow.appendChild(priInput);
+    }
+    titleRow.appendChild(
+      mkCheck(
+        'labelDetailsCheck',
+        s('Label details'),
+        labelMode === 'split',
+        (on) => setMode('label', on ? 'split' : 'single')
+      )
+    );
   }
   editorEl.appendChild(titleRow);
   // Mode switch row (label form / comment form).
@@ -2949,17 +3005,7 @@ function buildForm() {
     b.addEventListener('click', onclick);
     return b;
   };
-  if (msg.kind === 'link') {
-    modeLabel.textContent = s('Label format:');
-    modeRow.appendChild(modeLabel);
-    modeRow.appendChild(
-      mkTab(s('Split'), labelMode === 'split', () => setMode('label', 'split'))
-    );
-    modeRow.appendChild(
-      mkTab(s('Combined'), labelMode === 'single', () => setMode('label', 'single'))
-    );
-    editorEl.appendChild(modeRow);
-  }
+  // (Mode switches live in the title row as checkboxes now.)
   let rowContainer = null;
   let rowKey = null;
   let catContainer = null;
@@ -2988,6 +3034,36 @@ function buildForm() {
         editorEl.appendChild(details);
       }
       parent = catContainer;
+    }
+    if (def.aliasCheck) {
+      const wrap = document.createElement('div');
+      wrap.style.cssText =
+        'display:flex;gap:8px;align-items:flex-start;';
+      lab.style.flex = '1';
+      lab.style.minWidth = '0';
+      wrap.appendChild(lab);
+      const aliasLabel = document.createElement('label');
+      aliasLabel.style.cssText =
+        'display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;padding-top:18px;';
+      const aliasCheck = document.createElement('input');
+      aliasCheck.type = 'checkbox';
+      aliasCheck.id = 'aliasCheck';
+      aliasCheck.checked = !!(formState && formState.aliasChecked);
+      aliasCheck.addEventListener('change', () => {
+        formState.values = collectFormValues();
+        formState.aliasChecked = aliasCheck.checked;
+        if (!aliasCheck.checked) {
+          formState.values.aliasDef = '';
+        }
+        buildForm();
+      });
+      aliasLabel.appendChild(aliasCheck);
+      aliasLabel.appendChild(document.createTextNode(s('Alias')));
+      wrap.appendChild(aliasLabel);
+      parent.appendChild(wrap);
+      rowContainer = null;
+      rowKey = null;
+      return;
     }
     if (def.row) {
       if (rowKey !== def.row || !rowContainer) {
@@ -3239,6 +3315,8 @@ function showEditForm(msg) {
     name: msg.name || '',
     title: msg.title || 'Edit attributes',
     values,
+    priorityChecked: !!(values.priority || '').trim(),
+    aliasChecked: !!(values.aliasDef || '').trim(),
   };
   buildForm();
 }

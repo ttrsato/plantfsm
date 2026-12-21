@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.29.0
+
+- Transition edit form reorganized: title line carries a
+  Priority checkbox (the priority input appears only while
+  checked; unchecking clears the priority) and a Label
+  details checkbox (checked = event / condition / action
+  fields, unchecked = one label box) at the right end. The
+  label (or event) box has an Alias checkbox at its right
+  end; while checked, a label-definition box below edits
+  the alias content, and unchecking removes the definition.
+
 ## 0.28.1
 
 - The "Action definitions" checkbox label no longer wraps.

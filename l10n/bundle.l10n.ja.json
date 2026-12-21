@@ -101,5 +101,13 @@
   "Alias definition (empty = no alias)": "エイリアス定義（空欄＝定義なし）",
   "State": "状態",
   "Action definitions": "アクション定義",
-  "Attribute": "属性"
+  "Attribute": "属性",
+  "Transition": "遷移",
+  "Label details": "ラベル詳細",
+  "Priority": "優先順位",
+  "Label": "ラベル",
+  "Event": "イベント",
+  "Action": "アクション",
+  "Alias": "エイリアス",
+  "Label definition": "ラベル定義"
 }
