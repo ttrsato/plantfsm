@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.1
+
+- Aliases are definable only while Label details is
+  unchecked (combined label mode); in split mode the alias
+  checkbox and definition box are hidden and the existing
+  definition is left untouched.
+
 ## 0.29.0
 
 - Transition edit form reorganized: title line carries a

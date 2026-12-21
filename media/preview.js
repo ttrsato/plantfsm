@@ -2772,7 +2772,7 @@ function joinCommentJS(v) {
 function defsFor(kind, values) {
   if (kind === 'link') {
     const aliasDef =
-      formState && formState.aliasChecked
+      labelMode === 'single' && formState && formState.aliasChecked
         ? [
             {
               key: 'aliasDef',
@@ -2794,7 +2794,7 @@ function defsFor(kind, values) {
             },
           ]
         : [
-            { key: 'event', label: s('Event'), type: 'textarea', rows: 2, aliasCheck: true },
+            { key: 'event', label: s('Event'), type: 'textarea', rows: 2 },
             { key: 'guard', label: s('Condition'), type: 'textarea', rows: 2 },
             { key: 'action', label: s('Action'), type: 'textarea', rows: 2 },
           ]
@@ -2854,8 +2854,12 @@ function collectFormValues() {
   if (formState.kind === 'link') {
     const priEl = document.getElementById('f-priority');
     values.priority = priEl ? priEl.value : '';
-    const aliasEl = document.getElementById('f-aliasDef');
-    values.aliasDef = aliasEl ? aliasEl.value : '';
+    if (labelMode === 'single') {
+      const aliasEl = document.getElementById('f-aliasDef');
+      values.aliasDef = aliasEl ? aliasEl.value : '';
+    }
+    // In split mode the definition is kept in form state (so
+    // switching back shows it) but not sent on apply.
   }
   defsFor(formState.kind, formState.values).forEach((def) => {
     const el = document.getElementById('f-' + def.key);
@@ -3245,6 +3249,10 @@ function buildForm() {
       });
       if (labelMode === 'single') {
         values.rawLabel = values.label || '';
+      } else {
+        // Aliases are definable only in combined-label mode;
+        // undefined tells the extension to leave them alone.
+        delete values.aliasDef;
       }
     }
     if (formState.kind !== 'link' && commentMode === 'split') {
