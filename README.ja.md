@@ -200,5 +200,6 @@ npx @vscode/vsce package --no-dependencies
 
 ## ライセンス
 
-MIT。同梱の PlantUML レンダラー（@plantuml/core）も MIT で、
-ライセンスは `media/plantuml/` に含まれています。
+MIT。同梱の PlantUML レンダラー（@plantuml/core、Viz.js / Graphviz を含む）は
+第三者ソフトウェアです。[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と
+`media/plantuml/LICENSE` を参照してください。

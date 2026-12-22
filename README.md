@@ -202,5 +202,7 @@ npx @vscode/vsce package --no-dependencies
 
 ## License
 
-MIT. The bundled PlantUML renderer (@plantuml/core) is also MIT;
-its license is included under `media/plantuml/`.
+MIT. The bundled PlantUML renderer (@plantuml/core, including
+Viz.js / Graphviz) is third-party software; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
+`media/plantuml/LICENSE`.
