@@ -149,6 +149,8 @@ const WEBVIEW_KEYS = [
     'Add transition',
     'Next state',
     'Add',
+    'Flag name',
+    'Default value',
 ];
 function webviewStrings() {
     const out = {};
@@ -450,7 +452,7 @@ function openPreview(context, initialDocument) {
             await applyRangeEdits(document, (0, yamlData_1.planRenameFlag)(document.getText(), String(msg.from || ''), String(msg.to || ''), sectionPathsFor(document)));
         }
         else if (msg.type === 'insertFlag') {
-            await applyRangeEdits(document, (0, yamlData_1.planInsertFlag)(document.getText(), msg.after ? String(msg.after) : null, String(msg.name || ''), sectionPathsFor(document)));
+            await applyRangeEdits(document, (0, yamlData_1.planInsertFlag)(document.getText(), msg.after ? String(msg.after) : null, String(msg.name || ''), sectionPathsFor(document), msg.default !== undefined ? String(msg.default) : '0'));
         }
         else if (msg.type === 'toggleComments') {
             commentVisibility.set(key, !(commentVisibility.get(key) ?? true));

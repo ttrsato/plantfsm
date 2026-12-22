@@ -116,5 +116,7 @@
   "Add transition": "遷移を追加",
   "Next state": "次の状態",
   "Add": "追加",
-  "State "{0}" already exists.": "状態「{0}」はすでにあります。"
+  "State "{0}" already exists.": "状態「{0}」はすでにあります。",
+  "Flag name": "フラグ名",
+  "Default value": "初期値"
 }

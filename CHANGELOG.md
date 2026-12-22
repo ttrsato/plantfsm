@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0
+
+- The Flags button is always shown. With no flags yet,
+  it opens a small form (flag name + default value);
+  Add creates the `@startyaml` flags section (the whole
+  block when missing) and the matrix table appears.
+- Fixed section creation indenting a new root-level
+  section under the previous one.
+
 ## 0.31.0
 
 - Opening the preview on an empty file inserts a minimal

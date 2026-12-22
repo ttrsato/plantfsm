@@ -417,7 +417,7 @@ function planCreateSection(lines, st, path, content) {
     const key = path[path.length - 1];
     const parent = findPathParent(lines, st.block, parentPath);
     if (parent) {
-        const keyIndent = parent.indent + '  ';
+        const keyIndent = parentPath.length ? parent.indent + '  ' : '';
         return [
             {
                 startLine: parent.endLine,
@@ -625,19 +625,47 @@ function planRenameFlag(text, from, to, paths = exports.DEFAULT_SECTION_PATHS) {
 }
 // A newly inserted signal starts with default 0, so every state shows a
 // concrete value right away; per-state values override it in the matrix.
-function planInsertFlag(text, after, name, paths = exports.DEFAULT_SECTION_PATHS) {
+function planInsertFlag(text, after, name, paths = exports.DEFAULT_SECTION_PATHS, defaultValue = '0') {
     const target = name.trim();
     if (!validFlagName(target)) {
         return [];
     }
     const data = currentFlagsData(text, paths);
-    if (!data || data.flags.includes(target)) {
+    if (!data) {
+        // No @startyaml block yet: create one holding just this flag.
+        const section = ['@startyaml'];
+        paths.flags.forEach((key, i) => {
+            section.push('  '.repeat(i) + key + ':');
+        });
+        const indent = '  '.repeat(paths.flags.length);
+        section.push(`${indent}${target}:`);
+        section.push(`${indent}  default: ${quoteValue(defaultValue)}`);
+        section.push('@endyaml');
+        const lines = text.split(/\r\n|\r|\n/);
+        if (lines[lines.length - 1] === '') {
+            return [
+                {
+                    startLine: lines.length - 1,
+                    endLine: lines.length - 1,
+                    newLines: ['', ...section],
+                },
+            ];
+        }
+        return [
+            {
+                startLine: lines.length - 1,
+                endLine: lines.length,
+                newLines: [lines[lines.length - 1], '', ...section],
+            },
+        ];
+    }
+    if (data.flags.includes(target)) {
         return [];
     }
     const flags = [...data.flags];
     const idx = after ? flags.indexOf(after) : flags.length - 1;
     flags.splice(idx + 1, 0, target);
-    const defaults = { ...data.defaults, [target]: '0' };
+    const defaults = { ...data.defaults, [target]: defaultValue };
     return planFlagsSection(text, flags, defaults, data.flagAttrs, paths);
 }
 function planDeleteFlag(text, flag, paths = exports.DEFAULT_SECTION_PATHS) {

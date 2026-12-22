@@ -116,5 +116,7 @@
   "Add transition": "Add transition",
   "Next state": "Next state",
   "Add": "Add",
-  "State "{0}" already exists.": "State "{0}" already exists."
+  "State "{0}" already exists.": "State "{0}" already exists.",
+  "Flag name": "Flag name",
+  "Default value": "Default value"
 }

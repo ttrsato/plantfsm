@@ -54,6 +54,8 @@ const JA_FALLBACK = {
   'Add transition': '遷移を追加',
   'Next state': '次の状態',
   Add: '追加',
+  'Flag name': 'フラグ名',
+  'Default value': '初期値',
   'Label details': 'ラベル詳細',
   Priority: '優先順位',
   Label: 'ラベル',
@@ -640,8 +642,64 @@ function renderFlagsPanelBody() {
   if (!flagsPanelEl) {
     return;
   }
-  if (!flagsPanelVisible || !currentFlags) {
+  if (!flagsPanelVisible) {
     flagsPanelEl.style.display = 'none';
+    return;
+  }
+  if (!currentFlags || !(currentFlags.flags || []).length) {
+    if (currentFlags && currentFlags.error) {
+      flagsPanelEl.innerHTML =
+        '<div class="err">@startyaml: ' + escapeHtml(currentFlags.error) + '</div>';
+      flagsPanelEl.style.display = 'block';
+      return;
+    }
+    // No flags yet: name + default value + Add creates the table.
+    flagsPanelEl.innerHTML = '';
+    const row = document.createElement('div');
+    row.style.cssText =
+      'display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;';
+    const nameInput = document.createElement('input');
+    nameInput.id = 'newFlagName';
+    nameInput.type = 'text';
+    nameInput.placeholder = s('Flag name');
+    nameInput.style.cssText = 'flex:1 1 120px;min-width:80px;font:inherit;';
+    const defInput = document.createElement('input');
+    defInput.id = 'newFlagDefault';
+    defInput.type = 'text';
+    defInput.placeholder = s('Default value');
+    defInput.value = '0';
+    defInput.style.cssText = 'flex:0 1 90px;min-width:60px;font:inherit;';
+    const addBtn = document.createElement('button');
+    addBtn.textContent = s('Add');
+    addBtn.style.cssText =
+      'padding:1px 10px;font-size:12px;cursor:pointer;' +
+      'background:transparent;color:inherit;' +
+      'border:1px solid var(--vscode-panel-border,#888);border-radius:3px;';
+    const doAdd = () => {
+      const name = nameInput.value.trim();
+      if (!name) {
+        nameInput.focus();
+        return;
+      }
+      vscode.postMessage({
+        type: 'insertFlag',
+        name,
+        default: defInput.value.trim() || '0',
+      });
+    };
+    addBtn.addEventListener('click', doAdd);
+    [nameInput, defInput].forEach((el) =>
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && !ev.isComposing) {
+          doAdd();
+        }
+      })
+    );
+    row.appendChild(nameInput);
+    row.appendChild(defInput);
+    row.appendChild(addBtn);
+    flagsPanelEl.appendChild(row);
+    flagsPanelEl.style.display = 'block';
     return;
   }
   if (currentFlags.error) {
@@ -651,10 +709,6 @@ function renderFlagsPanelBody() {
     return;
   }
   const flags = currentFlags.flags || [];
-  if (!flags.length) {
-    flagsPanelEl.style.display = 'none';
-    return;
-  }
   const names = Object.keys(currentStates).sort(
     (a, b) => currentStates[a] - currentStates[b]
   );
@@ -3615,7 +3669,7 @@ window.addEventListener('message', (ev) => {
     renderFocusPanel();
     if (toggleFlagsBtn) {
       setBtnIcon(toggleFlagsBtn, 'flags', s('Flags'));
-      toggleFlagsBtn.style.display = currentFlags ? '' : 'none';
+      toggleFlagsBtn.style.display = '';
     }
     renderFlagsPanel();
     labelsVisible = msg.showLabels !== false;

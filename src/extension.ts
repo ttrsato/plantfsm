@@ -200,6 +200,8 @@ const WEBVIEW_KEYS = [
   'Add transition',
   'Next state',
   'Add',
+  'Flag name',
+  'Default value',
 ];
 
 function webviewStrings(): Record<string, string> {
@@ -564,7 +566,7 @@ function openPreview(
     } else if (msg.type === 'insertFlag') {
       await applyRangeEdits(
         document,
-        planInsertFlag(document.getText(), msg.after ? String(msg.after) : null, String(msg.name || ''), sectionPathsFor(document))
+        planInsertFlag(document.getText(), msg.after ? String(msg.after) : null, String(msg.name || ''), sectionPathsFor(document), msg.default !== undefined ? String(msg.default) : '0')
       );
     } else if (msg.type === 'toggleComments') {
       commentVisibility.set(key, !(commentVisibility.get(key) ?? true));
