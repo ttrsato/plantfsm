@@ -19,7 +19,9 @@ shown as tooltips and an editable matrix.
 - **Live preview** — renders offline in a Webview with the bundled
   @plantuml/core (no Java or Graphviz needed), updates as you type.
   Switching to another PlantUML source file switches the preview
-  to it.
+  to it. Opening the preview on an empty `.puml` file inserts a
+  minimal skeleton (`@startuml`, `hide empty description`,
+  `[*] --> Idle`, `@enduml`) as an undoable edit.
 - **Click to jump** — click a state or a transition arc to jump to the
   corresponding source line. Conversely, placing the text-editor
   cursor on a transition (or state-definition) line highlights the
@@ -56,6 +58,10 @@ shown as tooltips and an editable matrix.
   the other — and neither can be selected while the attribute
   edit form is open. The focus table can switch between the
   state's outgoing (Next) and incoming (Prev) transitions.
+  The Next table's + button adds a transition: choose the next
+  state from a list (or `[*]`), type a condition, and Add inserts
+  it before `@enduml` while focus stays put, so several can be
+  added in a row.
 - **Transition priority** — a label starting with `N. ` (a number)
   or `OTHERS. ` ("otherwise") is read as a priority. In the
   transition edit form, the **Priority** checkbox in the title
@@ -66,8 +72,12 @@ shown as tooltips and an editable matrix.
   1, 2, 3… in the source, with OTHERS pinned last. The
   incoming list has no reordering.
 - **Light editing** — right-click a state or transition to edit it
-  in place; the source cursor moves to that line. The state form
-  edits the name in the title row, switches between one
+  in place; the source cursor moves to that line. Right-clicking
+  empty diagram area opens the same form as "New state"; Apply
+  inserts a definition-only state (with any comment / style)
+  before `@enduml`, and a duplicate name is refused with a
+  warning. The state form edits
+  the name in the title row, switches between one
   description box and entry/exit/do/other fields with the
   **Action definitions** checkbox, and keeps background/border
   colours and border style in a collapsed **Attribute** category.
