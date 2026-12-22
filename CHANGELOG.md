@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.1
+
+- Add THIRD_PARTY_NOTICES.md (Viz.js, Graphviz under
+  EPL-1.0, Expat) and include it in the VSIX; README
+  license lines corrected accordingly.
+
 ## 0.32.0
 
 - The Flags button is always shown. With no flags yet,
