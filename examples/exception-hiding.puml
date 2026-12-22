@@ -1,0 +1,51 @@
+' Exception hiding — a fault can happen in any state, so
+' every state has a transition into Fault. Those arrows
+' bury the mission flow (Idle -> Move -> Work -> Return).
+'
+' Things to try:
+' - Shift+click Fault: all transitions into Fault are
+'   hidden temporarily and the diagram re-layouts, so
+'   only the mission flow remains. The source is not
+'   changed; the eye icon in the toolbar brings them back.
+' - Ctrl+click Fault instead: the focus table lists where
+'   the exception comes from (Prev) and where it goes
+'   (Next), for reviewing the exception handling itself.
+' - Ctrl+Shift+click a state hides its outgoing
+'   transitions; Shift+click an arc hides just that one.
+@startuml
+hide empty description
+
+state Idle
+Idle: waiting for a mission
+state Move
+Move: moving to the target
+state Work
+Work: doing the job
+state Return
+Return: returning home
+state Charge
+Charge: charging the battery
+state Paused
+Paused: paused by the operator
+state Fault #FFAAAA
+Fault: exception handling
+
+[*] --> Idle
+Idle --> Move : start
+Move --> Work : arrived
+Work --> Return : done
+Return --> Idle : home
+Idle --> Charge : battery_low
+Charge --> Idle : charged
+Move --> Paused : pause
+Work --> Paused : pause
+Paused --> Move : resume
+
+Idle --> Fault : fault
+Move --> Fault : fault
+Work --> Fault : fault
+Return --> Fault : fault
+Charge --> Fault : fault
+Paused --> Fault : fault
+Fault --> Idle : reset
+@enduml

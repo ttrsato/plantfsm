@@ -169,6 +169,9 @@ English documentation is in [README.md](README.md).
 - [attributes.puml](examples/attributes.puml) — 状態と遷移の
   色・線種。右クリック編集フォームの「属性」カテゴリから
   編集できる例
+- [exception-hiding.puml](examples/exception-hiding.puml) —
+  全状態から引かれたフォルト遷移を、Fault の Shift+クリック
+  一つで隠してミッションの流れを見やすくする例
 
 ## 開発
 

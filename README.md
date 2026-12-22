@@ -172,6 +172,9 @@ Example files are in [examples/](examples/):
 - [attributes.puml](examples/attributes.puml) — state and
   transition colors and line styles, edited from the
   Attribute category of the right-click form.
+- [exception-hiding.puml](examples/exception-hiding.puml) —
+  a fault transition from every state, hidden in one
+  Shift+click on Fault so the mission flow stands out.
 
 ## Development
 
