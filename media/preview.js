@@ -50,6 +50,10 @@ const JA_FALLBACK = {
   'Action definitions': 'アクション定義',
   Attribute: '属性',
   Transition: '遷移',
+  'New state': '新しい状態',
+  'Add transition': '遷移を追加',
+  'Next state': '次の状態',
+  Add: '追加',
   'Label details': 'ラベル詳細',
   Priority: '優先順位',
   Label: 'ラベル',
@@ -1440,7 +1444,71 @@ function renderFocusPanel() {
     });
     title.appendChild(aliasBtn);
   }
+  let addRow = null;
+  if (focusDir === 'out') {
+    const addBtn = document.createElement('button');
+    addBtn.textContent = '+';
+    addBtn.title = s('Add transition');
+    addBtn.setAttribute('aria-label', addBtn.title);
+    addBtn.style.cssText =
+      'margin-left:6px;padding:1px 8px;font-size:12px;cursor:pointer;' +
+      'background:transparent;color:inherit;' +
+      'border:1px solid var(--vscode-panel-border,#888);border-radius:3px;';
+    addBtn.addEventListener('click', () => {
+      if (editorOpen()) {
+        return;
+      }
+      addRow.style.display = addRow.style.display === 'none' ? 'flex' : 'none';
+    });
+    title.appendChild(addBtn);
+    addRow = document.createElement('div');
+    addRow.style.cssText =
+      'display:none;margin:4px 0;gap:6px;align-items:center;flex-wrap:wrap;';
+    const toLabel = document.createElement('span');
+    toLabel.textContent = s('Next state');
+    toLabel.style.fontSize = '12px';
+    const toSel = document.createElement('select');
+    toSel.id = 'addTransTo';
+    Object.keys(currentStates || {}).forEach((n) => {
+      const opt = document.createElement('option');
+      opt.value = n;
+      opt.textContent = n;
+      toSel.appendChild(opt);
+    });
+    const endOpt = document.createElement('option');
+    endOpt.value = '[*]';
+    endOpt.textContent = '[*]';
+    toSel.appendChild(endOpt);
+    const condInput = document.createElement('input');
+    condInput.id = 'addTransLabel';
+    condInput.type = 'text';
+    condInput.placeholder = s('Condition');
+    condInput.style.cssText = 'flex:1 1 140px;min-width:80px;font:inherit;';
+    const doAdd = document.createElement('button');
+    doAdd.textContent = s('Add');
+    doAdd.style.cssText =
+      'padding:1px 10px;font-size:12px;cursor:pointer;' +
+      'background:transparent;color:inherit;' +
+      'border:1px solid var(--vscode-panel-border,#888);border-radius:3px;';
+    doAdd.addEventListener('click', () => {
+      pendingRefocus = focusTarget;
+      vscode.postMessage({
+        type: 'addTransition',
+        from: focusTarget,
+        to: toSel.value,
+        label: condInput.value.trim(),
+      });
+      addRow.style.display = 'none';
+    });
+    addRow.appendChild(toLabel);
+    addRow.appendChild(toSel);
+    addRow.appendChild(condInput);
+    addRow.appendChild(doAdd);
+  }
   focusPanelEl.appendChild(title);
+  if (addRow) {
+    focusPanelEl.appendChild(addRow);
+  }
   if (!rows.length) {
     const none = document.createElement('div');
     none.className = 'none';
@@ -1852,8 +1920,20 @@ document.addEventListener('auxclick', (ev) => {
 const rightDrag = { down: false, dragging: false, justDragged: false, pending: null, x: 0, y: 0, button: 2 };
 if (outEl) {
   // No webview context menu (Copy etc.) over the diagram.
+  // Right-clicking empty diagram area opens the new-state form
+  // (state/arc right-clicks stopPropagation before reaching here).
   outEl.addEventListener('contextmenu', (ev) => {
     ev.preventDefault();
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) {
+      return;
+    }
+    if (
+      ev.target.closest &&
+      ev.target.closest('g.entity, g.cluster, g.link, [data-loose-state]')
+    ) {
+      return;
+    }
+    contextAction(ev, () => openNewStateForm());
   });
 }
 let dragRectEl = null;
@@ -3043,7 +3123,7 @@ function buildForm() {
   if (msg.kind !== 'link') {
     // 状態 [name textbox] (line n) — renaming replaces all
     // occurrences, as the old name field did.
-    title.textContent = s('State');
+    title.textContent = s(msg.kind === 'newState' ? 'New state' : 'State');
     titleRow.appendChild(title);
     const nameInput = document.createElement('input');
     nameInput.id = 'f-name';
@@ -3053,10 +3133,12 @@ function buildForm() {
     nameInput.style.cssText =
       'flex:0 1 180px;min-width:80px;font:inherit;font-weight:600;';
     titleRow.appendChild(nameInput);
-    const lineSpan = document.createElement('span');
-    lineSpan.className = 'title';
-    lineSpan.textContent = `(line ${msg.line + 1})`;
-    titleRow.appendChild(lineSpan);
+    if (msg.kind !== 'newState') {
+      const lineSpan = document.createElement('span');
+      lineSpan.className = 'title';
+      lineSpan.textContent = `(line ${msg.line + 1})`;
+      titleRow.appendChild(lineSpan);
+    }
     const spacer = document.createElement('span');
     spacer.style.flex = '1';
     titleRow.appendChild(spacer);
@@ -3390,6 +3472,18 @@ function buildForm() {
     if (formState.kind !== 'link' && commentMode === 'split') {
       values.comment = joinCommentJS(values);
     }
+    if (formState.kind === 'newState') {
+      if (!String(values.name || '').trim()) {
+        const nameEl = document.getElementById('f-name');
+        if (nameEl) {
+          nameEl.focus();
+        }
+        return;
+      }
+      vscode.postMessage({ type: 'createState', values });
+      hideEditor();
+      return;
+    }
     vscode.postMessage({
       type: 'applyEdit',
       kind: formState.kind,
@@ -3420,6 +3514,29 @@ function buildForm() {
   editorEl.style.display = 'block';
   if (toggleFlagsBtn) {
     toggleFlagsBtn.disabled = true;
+  }
+}
+
+function openNewStateForm() {
+  if (editorOpen()) {
+    return;
+  }
+  formState = {
+    kind: 'newState',
+    line: -1,
+    name: '',
+    title: 'New state',
+    values: { name: '', comment: '', bg: '', lineColor: '', lineStyle: '' },
+    priorityChecked: false,
+    aliasChecked: false,
+  };
+  if (commentMode === 'split') {
+    Object.assign(formState.values, splitCommentJS(''));
+  }
+  buildForm();
+  const nameEl = document.getElementById('f-name');
+  if (nameEl) {
+    nameEl.focus();
   }
 }
 

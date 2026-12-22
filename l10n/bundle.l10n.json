@@ -111,5 +111,10 @@
   "Alias": "Alias",
   "Label definition": "Label definition",
   "Save diagram": "Save diagram",
-  "Saved: {0}": "Saved: {0}"
+  "Saved: {0}": "Saved: {0}",
+  "New state": "New state",
+  "Add transition": "Add transition",
+  "Next state": "Next state",
+  "Add": "Add",
+  "State "{0}" already exists.": "State "{0}" already exists."
 }

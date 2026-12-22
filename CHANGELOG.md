@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.0
+
+- Opening the preview on an empty file inserts a minimal
+  skeleton (`@startuml`, `hide empty description`,
+  `[*] --> Idle`, `@enduml`) as an undoable edit.
+- Right-clicking empty diagram area opens the state edit
+  form as "New state"; Apply inserts a definition-only
+  state (with any comment / style) before `@enduml`.
+- The focus panel's Next table gets a + button: choose the
+  next state from a list, type a condition, and Add inserts
+  the transition before `@enduml` (focus stays).
+
 ## 0.30.1
 
 - Saved PNG/SVG no longer carries selection/highlight

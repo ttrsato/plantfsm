@@ -111,5 +111,10 @@
   "Alias": "エイリアス",
   "Label definition": "ラベル定義",
   "Save diagram": "ダイヤグラムを保存",
-  "Saved: {0}": "保存しました: {0}"
+  "Saved: {0}": "保存しました: {0}",
+  "New state": "新しい状態",
+  "Add transition": "遷移を追加",
+  "Next state": "次の状態",
+  "Add": "追加",
+  "State "{0}" already exists.": "状態「{0}」はすでにあります。"
 }

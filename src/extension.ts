@@ -61,6 +61,7 @@ import {
   planRenameEdits,
   planStateDescriptionEdits,
   planStateStyleEdit,
+  composeStateStyleSuffix,
   rewriteTransitionLine,
   rewriteTransitionLineRaw,
   shortNameOf,
@@ -195,6 +196,10 @@ const WEBVIEW_KEYS = [
   'default',
   'Insert',
   'Delete',
+  'New state',
+  'Add transition',
+  'Next state',
+  'Add',
 ];
 
 function webviewStrings(): Record<string, string> {
@@ -386,7 +391,7 @@ function openPreview(
     panels.set(key, panel);
     panelRetarget.set(key, retarget);
     panel.title = `PlantFSM: ${path.basename(doc.fileName)}`;
-    void ensureHideEmptyDescription(doc);
+    void ensureTemplate(doc);
     sendUpdate(doc);
   };
   panelRetarget.set(key, retarget);
@@ -401,7 +406,7 @@ function openPreview(
     aliasWatchers.delete(key);
   });
 
-  void ensureHideEmptyDescription(document);
+  void ensureTemplate(document);
 
   panel.webview.onDidReceiveMessage(async (msg: any) => {
     if (msg.type === 'select' && typeof msg.line === 'number') {
@@ -483,6 +488,10 @@ function openPreview(
       await vscode.workspace.applyEdit(edit);
     } else if (msg.type === 'applyEdit') {
       await applyAttributeEdit(document, msg);
+    } else if (msg.type === 'createState') {
+      await createState(document, msg.values || {});
+    } else if (msg.type === 'addTransition') {
+      await addTransition(document, msg);
     } else if (msg.type === 'toggleCollapse') {
       const set = collapseState.get(key) ?? new Set<string>();
       const name = String(msg.name || '');
@@ -579,6 +588,126 @@ function openPreview(
   });
 
   panel.webview.html = html(panel.webview, context);
+}
+
+
+// Opening the preview on an empty file inserts a minimal skeleton
+// (a normal undoable edit; the file is not auto-saved). Non-empty
+// files just get the hide-empty-description check.
+async function ensureTemplate(document: vscode.TextDocument) {
+  if (document.getText().trim() !== '') {
+    await ensureHideEmptyDescription(document);
+    return;
+  }
+  const key = document.uri.toString();
+  if (ensuring.has(key)) {
+    return;
+  }
+  ensuring.add(key);
+  try {
+    const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+    const template = [
+      '@startuml',
+      'hide empty description',
+      '',
+      '[*] --> Idle',
+      '',
+      '@enduml',
+      '',
+    ].join(eol);
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(
+      document.uri,
+      new vscode.Range(
+        new vscode.Position(0, 0),
+        document.lineAt(document.lineCount - 1).range.end
+      ),
+      template
+    );
+    await vscode.workspace.applyEdit(edit);
+  } finally {
+    ensuring.delete(key);
+  }
+}
+
+// Insert lines just before @enduml (or at the end of the file when
+// there is none), as one undoable edit.
+async function insertBeforeEnduml(
+  document: vscode.TextDocument,
+  newLines: string[]
+) {
+  const lines = document.getText().split(/\r\n|\r|\n/);
+  let at = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (/^\s*@enduml\b/.test(lines[i])) {
+      at = i;
+      break;
+    }
+  }
+  const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+  const edit = new vscode.WorkspaceEdit();
+  if (at >= 0) {
+    edit.insert(
+      document.uri,
+      new vscode.Position(at, 0),
+      newLines.join(eol) + eol
+    );
+  } else {
+    const last = document.lineAt(document.lineCount - 1);
+    const prefix = last.text.trim() === '' ? '' : eol;
+    edit.insert(document.uri, last.range.end, prefix + newLines.join(eol) + eol);
+  }
+  await vscode.workspace.applyEdit(edit);
+}
+
+// Right-clicking empty diagram area: create a definition-only state
+// from the state edit form.
+async function createState(document: vscode.TextDocument, values: any) {
+  const name = String(values.name || '').trim();
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    void vscode.window.showWarningMessage(
+      vscode.l10n.t(
+        'The state name "{0}" cannot be used (letters, digits and underscore only).',
+        name
+      )
+    );
+    return;
+  }
+  if (name in computeStateLines(document.getText())) {
+    void vscode.window.showWarningMessage(
+      vscode.l10n.t('State "{0}" already exists.', name)
+    );
+    return;
+  }
+  const suffix = composeStateStyleSuffix({
+    bg: String(values.bg || ''),
+    lineColor: String(values.lineColor || ''),
+    lineStyle: String(values.lineStyle || ''),
+  });
+  const newLines = [`state ${name}${suffix}`];
+  const comment = String(values.comment || '');
+  for (const l of comment.replace(/\r\n/g, '\n').split('\n')) {
+    if (l.trim() !== '') {
+      newLines.push(`${name} : ${l.trimEnd()}`);
+    }
+  }
+  await insertBeforeEnduml(document, newLines);
+}
+
+// Focus panel (Next): add a transition from the focused state to a
+// state chosen from the list.
+async function addTransition(document: vscode.TextDocument, msg: any) {
+  const ok = (n: string) =>
+    n === '[*]' || /^[A-Za-z_][A-Za-z0-9_.]*$/.test(n);
+  const from = String(msg.from || '').trim();
+  const to = String(msg.to || '').trim();
+  if (!ok(from) || !ok(to)) {
+    return;
+  }
+  const label = String(msg.label || '').trim();
+  await insertBeforeEnduml(document, [
+    label ? `${from} --> ${to} : ${label}` : `${from} --> ${to}`,
+  ]);
 }
 
 // If the source has no `hide empty description`, insert it into the user's
