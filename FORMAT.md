@@ -86,6 +86,19 @@ Rules:
   - Transition colors/styles go in the arrow:
     `Idle -[#red,dashed,thickness=2]-> Running : label`
     (a styled arrow uses a single dash: `-[...]->`, never `-->`).
+- Layout is automatic (Graphviz); there are no coordinates.
+  Influence it only through the transitions themselves:
+  - Arrow length sets the rank difference: `-->` is one rank,
+    `--->` two, `---->` three, and so on. Use a longer arrow to
+    push a state (e.g. a fault state) further down.
+  - Direction hints go in the arrow: `Idle -down-> Running`,
+    `Idle -right---> Running` (direction plus length).
+  - Do not use hidden transitions (`-[hidden]->`) for layout.
+    Every transition line must be a real transition.
+  - `left to right direction` makes the whole diagram flow
+    horizontally. `!pragma layout smetana` switches to the
+    Smetana layout engine, which is often more compact;
+    `!pragma layout elk` has no effect in the bundled renderer.
 
 ## 2. The data block (`@startyaml`)
 
