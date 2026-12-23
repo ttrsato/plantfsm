@@ -83,8 +83,12 @@ shown as tooltips and an editable matrix.
   colours and border style in a collapsed **Attribute** category.
   The transition form switches between one label box and
   event/condition/action boxes with the **Label details**
-  checkbox, and likewise keeps line colour/style/thickness and
-  direction under **Attribute**.
+  checkbox, and likewise keeps line colour/style/thickness,
+  direction and arrow length under **Attribute**. Arrow length
+  (the dash count: `-->` is one rank, `--->` two, and so on)
+  is preserved when a transition is edited in the form, and
+  the Length select (1–5 ranks) next to Direction adjusts it,
+  so a layout tuned by arrow length does not collapse on save.
 - **Flags (design data)** — a `@startyaml` block in the same `.puml`
   file holds per-state flag values — Moore-type outputs, in
   hardware terms (free-form strings: logic expressions and
@@ -100,7 +104,11 @@ shown as tooltips and an editable matrix.
   settings are folder-scoped, and a file can override them for
   itself with a directive comment
   `' plantfsm: flags=OUT.SIGDEF states=OUT.SIGS`, so only the
-  specially-marked places deviate from the defaults.
+  specially-marked places deviate from the defaults. The flag
+  button is always shown: with no flags yet, it opens a small
+  form (flag name + default value), and Add creates the
+  `@startyaml` flags section — the whole block when it is
+  missing — and the matrix appears.
 - **Condition aliases** — an optional `aliases:` section in the
   `@startyaml` block maps short labels to display strings, so
   transition conditions in the diagram can stay short. Hovering
