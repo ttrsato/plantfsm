@@ -118,5 +118,6 @@
   "Add": "Add",
   "State "{0}" already exists.": "State "{0}" already exists.",
   "Flag name": "Flag name",
-  "Default value": "Default value"
+  "Default value": "Default value",
+  "Length": "Length"
 }

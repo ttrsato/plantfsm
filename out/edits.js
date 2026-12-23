@@ -182,10 +182,11 @@ function arrowDirectionOf(token) {
     return m ? DIRECTIONS[m[1]] || '' : '';
 }
 function parseArrowStyle(line) {
-    const out = { color: '', lineStyle: '', thickness: '', direction: '' };
+    const out = { color: '', lineStyle: '', thickness: '', direction: '', length: 2 };
     const arrow = line.match(ARROW_RE);
     if (arrow) {
         out.direction = arrowDirectionOf(arrow[0]);
+        out.length = (arrow[0].match(/-/g) || []).length;
     }
     const start = line.indexOf('-[');
     if (start < 0) {
@@ -232,11 +233,13 @@ function rewriteArrowStyle(line, style) {
     if (style.thickness.trim()) {
         parts.push(`thickness=${style.thickness.trim()}`);
     }
+    const len = Math.max(2, Math.min(8, style.length ?? (token.match(/-/g) || []).length));
+    const tail = '-'.repeat(len - 1) + '>';
     const arrow = parts.length
-        ? `-[${parts.join(',')}]${direction}->`
+        ? `-[${parts.join(',')}]${direction}${tail}`
         : direction
-            ? `-${direction}->`
-            : '-->';
+            ? `-${direction}${tail}`
+            : '-'.repeat(len) + '>';
     return line.slice(0, m.index) + arrow + line.slice(m.index + token.length);
 }
 function escapeRe(s) {

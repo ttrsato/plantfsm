@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.33.0
+
+- Arrow length (dash count = rank difference) is preserved
+  when a transition is edited in the form; hand-tuned
+  layout no longer collapses on save.
+- The transition form's Attribute category gains a Length
+  select (1-5 ranks) next to Direction.
+
 ## 0.32.1
 
 - Add THIRD_PARTY_NOTICES.md (Viz.js, Graphviz under

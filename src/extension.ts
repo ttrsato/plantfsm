@@ -149,6 +149,7 @@ const WEBVIEW_KEYS = [
   'Border style',
   'Thickness',
   'Direction',
+  'Length',
   'Alias definition (empty = no alias)',
   'State',
   'Action definitions',
@@ -772,6 +773,10 @@ async function applyAttributeEdit(document: vscode.TextDocument, msg: any) {
       direction:
         values.direction !== undefined
           ? String(values.direction)
+          : undefined,
+      length:
+        values.length !== undefined && values.length !== ''
+          ? Number(values.length)
           : undefined,
     };
     // A form without the priority field (stale webview) must not

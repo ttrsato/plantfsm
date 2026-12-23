@@ -118,5 +118,6 @@
   "Add": "追加",
   "State "{0}" already exists.": "状態「{0}」はすでにあります。",
   "Flag name": "フラグ名",
-  "Default value": "初期値"
+  "Default value": "初期値",
+  "Length": "長さ"
 }
